@@ -1,0 +1,250 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, CheckCheck, PackageSearch, Pencil, Save, Wand2 } from 'lucide-react'
+import { useApp } from '../components/AppContext.jsx'
+import { Empty, Modal, MonthNav, NoAccess, SkeletonRows, StatusCell } from '../components/ui.jsx'
+import { useDebounced } from '../lib/hooks.js'
+import { fmtDate, monthLabel, num, scheduleNote, statusOf } from '../lib/format.js'
+
+function WhRow({ order, index, showMonth, onSaved, onOver }) {
+  const { setWh } = useApp()
+  const [draft, setDraft] = useState(null) // null = tidak sedang diedit
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const ref = useRef(null)
+  const closed = statusOf(order) === 'close'
+  const note = scheduleNote(order)
+  const late = note.tone === 'late'
+  const left = Math.max(0, order.qty - order.wh_qty)
+  const current = order.wh_qty ? String(order.wh_qty) : ''
+  const shown = draft ?? current
+  const dirty = draft !== null && draft !== current
+
+  // WH berubah (Full, Sesuaikan, atau input orang lain): tampilkan angka tersimpan, buang ketikan lama
+  useEffect(() => {
+    setDraft(null)
+    setErr('')
+  }, [order.wh_qty])
+
+  async function run(kind, qty) {
+    setBusy(true)
+    setErr('')
+    const r = await setWh(order.id, kind, qty)
+    setBusy(false)
+    if (r.ok) {
+      onSaved(r.order)
+      setDraft(null)
+    } else if (r.over) onOver({ order: r.over.order, attempted: r.over.attempted, ref })
+    else setErr(r.error)
+  }
+
+  function submit() {
+    if (!dirty) return
+    const raw = draft.trim()
+    if (raw !== '' && !/^\d+$/.test(raw)) return setErr('Isi dengan angka bulat.')
+    const n = raw === '' ? 0 : Number(raw)
+    if (n > order.qty) return onOver({ order, attempted: n, ref })
+    run('set', n)
+  }
+
+  return (
+    <tr className={closed ? 'is-close' : late ? 'row-late' : ''}>
+      <td className="muted hide-sm">{index + 1}</td>
+      <td className="tnum">
+        {order.po_buyer}
+        <small className="sub muted">
+          {order.buyer || '-'} · SO {order.so_sap}
+        </small>
+        <small className={`sub note ${note.tone}`}>{note.text}</small>
+      </td>
+      <td className="hide-sm">{order.buyer || '-'}</td>
+      <td className="tnum hide-sm">{order.so_sap}</td>
+      {showMonth && <td>{monthLabel(order.month)}</td>}
+      <td className="r tnum">{num(order.qty)}</td>
+      <td className="wh-cell">
+        <div className="wh-input">
+          <input
+            ref={ref}
+            inputMode="numeric"
+            pattern="[0-9]*"
+            value={shown}
+            disabled={busy}
+            onChange={(e) => {
+              setDraft(e.target.value.replace(/[^\d]/g, ''))
+              setErr('')
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') submit()
+              if (e.key === 'Escape') {
+                setDraft(null)
+                setErr('')
+              }
+            }}
+            placeholder="0"
+            aria-label={`Qty WH untuk PO ${order.po_buyer}`}
+            aria-invalid={!!err}
+          />
+          <button type="button" className="btn primary" disabled={busy || !dirty} onClick={submit} aria-label="Simpan qty WH">
+            <Save size={16} aria-hidden="true" /> <span className="lbl">Simpan</span>
+          </button>
+          <button type="button" className="btn ghost" disabled={busy || closed} onClick={() => run('full')} title="Samakan WH dengan QTY dan tutup PO">
+            <CheckCheck size={16} aria-hidden="true" /> Full
+          </button>
+        </div>
+        {err && (
+          <p className="cell-err" role="alert">
+            {err}
+          </p>
+        )}
+      </td>
+      <td className={`sched ${late ? 'late' : ''}`}>{order.sched ? fmtDate(order.sched) : <span className="muted">-</span>}</td>
+      <td className="r tnum hide-sm">{num(left)}</td>
+      <td className="hide-sm">
+        <StatusCell order={order} />
+      </td>
+    </tr>
+  )
+}
+
+export default function InputWH() {
+  const { orders: all, months, month, loading, role, toast, setWh } = useApp()
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState(true) // true = hanya yang belum close
+  const [allMonths, setAllMonths] = useState(false)
+  const [over, setOver] = useState(null)
+  const [busyFix, setBusyFix] = useState(false)
+  const dq = useDebounced(q, 150).trim().toLowerCase()
+  const global = allMonths && dq.length > 0
+
+  const orders = useMemo(
+    () =>
+      all.filter((o) => {
+        if (!global && o.month !== month) return false
+        if (open && statusOf(o) === 'close') return false
+        if (!dq) return true
+        return [o.po_buyer, o.buyer, o.so_sap].some((v) => String(v).toLowerCase().includes(dq))
+      }),
+    [all, month, dq, open, global],
+  )
+
+  if (!role.wh) return <NoAccess />
+
+  function saved(order) {
+    toast(
+      order.wh_qty === order.qty
+        ? `PO ${order.po_buyer} close (${num(order.qty)})`
+        : `WH ${order.po_buyer} tersimpan: ${num(order.wh_qty)} dari ${num(order.qty)}`,
+    )
+  }
+
+  async function fixToFull() {
+    setBusyFix(true)
+    const r = await setWh(over.order.id, 'full')
+    setBusyFix(false)
+    if (r.ok) {
+      saved(r.order)
+      setOver(null)
+    } else toast(r.error || 'Gagal menyesuaikan', 'err')
+  }
+
+  function editAgain() {
+    const ref = over.ref
+    setOver(null)
+    setTimeout(() => {
+      ref?.current?.focus()
+      ref?.current?.select()
+    }, 50)
+  }
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>Input WH</h1>
+          <p className="muted">Ketik total qty kaca yang sudah ada di warehouse pada kolom WH, lalu Simpan. Full = samakan dengan QTY.</p>
+        </div>
+        {!global && <MonthNav />}
+      </div>
+
+      <div className="card toolbar">
+        <div className="field grow">
+          <label htmlFor="q-wh">Cari PO, buyer, atau SO</label>
+          <input id="q-wh" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ketik nomor PO / SO atau kode buyer" autoComplete="off" />
+        </div>
+        <fieldset className="chips">
+          <legend>Tampilkan</legend>
+          <button className={`chip ${open ? 'on' : ''}`} onClick={() => setOpen(true)} aria-pressed={open}>
+            Belum close
+          </button>
+          <button className={`chip ${!open ? 'on' : ''}`} onClick={() => setOpen(false)} aria-pressed={!open}>
+            Semua
+          </button>
+        </fieldset>
+        <label className="check">
+          <input type="checkbox" checked={allMonths} onChange={(e) => setAllMonths(e.target.checked)} />
+          Cari di semua bulan
+        </label>
+      </div>
+
+      {loading ? (
+        <div className="card">
+          <SkeletonRows rows={8} />
+        </div>
+      ) : !orders.length ? (
+        <div className="card">
+          <Empty icon={PackageSearch} title={dq || !open ? 'Tidak ada data yang cocok' : months.length ? 'Semua PO di bulan ini sudah close' : 'Belum ada data'}>
+            <p className="muted">{months.length ? 'Ubah kata kunci, pilih bulan lain, atau tampilkan Semua.' : 'PPIC perlu mengunggah file Excel dulu.'}</p>
+          </Empty>
+        </div>
+      ) : (
+        <div className="card table-card">
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th className="hide-sm">No</th>
+                  <th>NO. PO BUYER</th>
+                  <th className="hide-sm">BUYER</th>
+                  <th className="hide-sm">NO. SO SAP</th>
+                  {global && <th>Bulan</th>}
+                  <th className="r">QTY</th>
+                  <th>WH</th>
+                  <th>SCHEDULE ABE</th>
+                  <th className="r hide-sm">Sisa</th>
+                  <th className="hide-sm">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.map((o, i) => (
+                  <WhRow key={o.id} order={o} index={i} showMonth={global} onSaved={saved} onOver={setOver} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {over && (
+        <Modal title="Qty WH melebihi QTY" tone="warn" onClose={() => setOver(null)}>
+          <div className="modal-body">
+            <p className="alert-line">
+              <AlertTriangle size={20} aria-hidden="true" />
+              <span>
+                PO <b className="tnum">{over.order.po_buyer}</b> hanya butuh <b className="tnum">{num(over.order.qty)}</b>, tetapi input membuat total WH jadi{' '}
+                <b className="tnum">{num(over.attempted)}</b> (lebih <b className="tnum">{num(over.attempted - over.order.qty)}</b>).
+              </span>
+            </p>
+            <p className="muted">Pilih Sesuaikan untuk menyamakan WH dengan QTY dan menutup PO, atau Edit untuk mengisi ulang.</p>
+          </div>
+          <div className="modal-actions">
+            <button className="btn ghost" onClick={editAgain} disabled={busyFix}>
+              <Pencil size={17} aria-hidden="true" /> Edit
+            </button>
+            <button className="btn primary" onClick={fixToFull} disabled={busyFix}>
+              <Wand2 size={17} aria-hidden="true" /> Sesuaikan ke {num(over.order.qty)}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}

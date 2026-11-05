@@ -1,0 +1,144 @@
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Search, SearchX } from 'lucide-react'
+import { useApp } from '../components/AppContext.jsx'
+import { Empty, MonthNav, SkeletonRows, StatusCell } from '../components/ui.jsx'
+import { useDebounced } from '../lib/hooks.js'
+import { fmtDate, isLate, monthLabel, num, statusOf, todayISO } from '../lib/format.js'
+
+const FILTERS = [
+  { id: '', label: 'Semua' },
+  { id: 'close', label: 'Close' },
+  { id: 'partial', label: 'Sebagian' },
+  { id: 'empty', label: 'Belum diisi' },
+  { id: 'late', label: 'Telat' },
+]
+
+export default function Orders() {
+  const { orders: all, months, month, loading, role } = useApp()
+  const [q, setQ] = useState('')
+  const [status, setStatus] = useState('')
+  const [allMonths, setAllMonths] = useState(false)
+  const dq = useDebounced(q, 150).trim().toLowerCase()
+  const global = allMonths && dq.length > 0
+  const today = todayISO()
+
+  const orders = useMemo(
+    () =>
+      all.filter((o) => {
+        if (!global && o.month !== month) return false
+        if (status === 'late') {
+          if (!isLate(o, today)) return false
+        } else if (status && statusOf(o) !== status && !(status === 'partial' && statusOf(o) === 'over')) return false
+        if (!dq) return true
+        return [o.po_buyer, o.buyer, o.so_sap].some((v) => String(v).toLowerCase().includes(dq))
+      }),
+    [all, month, dq, status, global, today],
+  )
+  const totalQty = orders.reduce((s, o) => s + o.qty, 0)
+  const totalWh = orders.reduce((s, o) => s + Math.min(o.wh_qty, o.qty), 0)
+  const isClose = (o) => o.qty > 0 && o.wh_qty === o.qty
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>Data PO</h1>
+          <p className="muted">{global ? 'Hasil pencarian di semua bulan' : monthLabel(month)}</p>
+        </div>
+        {!global && <MonthNav />}
+      </div>
+
+      <div className="card toolbar">
+        <div className="field grow">
+          <label htmlFor="q">Cari PO, buyer, atau SO</label>
+          <div className="input-icon">
+            <Search size={18} aria-hidden="true" />
+            <input id="q" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Contoh: 4300009668, ADS, 1010002411" autoComplete="off" />
+          </div>
+        </div>
+        <fieldset className="chips">
+          <legend>Status</legend>
+          {FILTERS.map((f) => (
+            <button key={f.id} className={`chip ${status === f.id ? 'on' : ''}`} onClick={() => setStatus(f.id)} aria-pressed={status === f.id}>
+              {f.label}
+            </button>
+          ))}
+        </fieldset>
+        <label className="check">
+          <input type="checkbox" checked={allMonths} onChange={(e) => setAllMonths(e.target.checked)} />
+          Cari di semua bulan
+        </label>
+      </div>
+
+      {loading ? (
+        <div className="card">
+          <SkeletonRows rows={8} />
+        </div>
+      ) : !orders.length ? (
+        <div className="card">
+          {dq || status ? (
+            <Empty icon={SearchX} title="Tidak ada data yang cocok">
+              <p className="muted">Coba kata kunci lain, ubah filter status, atau cari di semua bulan.</p>
+            </Empty>
+          ) : (
+            <Empty title="Belum ada data di bulan ini">
+              <p className="muted">{months.length ? 'Pilih bulan lain di atas.' : role.upload ? 'Unggah file Excel dulu.' : 'PPIC belum mengunggah data.'}</p>
+              {!months.length && role.upload && (
+                <Link className="btn primary" to="/kaca/upload">
+                  Upload Excel
+                </Link>
+              )}
+            </Empty>
+          )}
+        </div>
+      ) : (
+        <div className="card table-card">
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th className="hide-sm">No</th>
+                  <th>NO. PO BUYER</th>
+                  <th>BUYER</th>
+                  <th>NO. SO SAP</th>
+                  {global && <th>Bulan</th>}
+                  <th className="r">QTY</th>
+                  <th className="r">WH</th>
+                  <th>SCHEDULE ABE</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.map((o, i) => (
+                  <tr key={o.id} className={isClose(o) ? 'row-close' : isLate(o, today) ? 'row-late' : ''}>
+                    <td className="muted hide-sm">{i + 1}</td>
+                    <td className="tnum">{o.po_buyer}</td>
+                    <td>{o.buyer || '-'}</td>
+                    <td className="tnum">{o.so_sap}</td>
+                    {global && <td>{monthLabel(o.month)}</td>}
+                    <td className="r tnum">{num(o.qty)}</td>
+                    <td className="r tnum">{o.wh_qty ? num(o.wh_qty) : <span className="muted">-</span>}</td>
+                    <td className={`sched ${isLate(o, today) ? 'late' : ''}`}>{o.sched ? fmtDate(o.sched) : <span className="muted">-</span>}</td>
+                    <td>
+                      <StatusCell order={o} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={global ? 5 : 4}>Total {num(orders.length)} PO</td>
+                  <td className="r tnum">{num(totalQty)}</td>
+                  <td className="r tnum">{num(totalWh)}</td>
+                  <td />
+                  <td />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
