@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCheck, PackageSearch, Pencil, Save, Wand2 } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
-import { Empty, Modal, MonthNav, NoAccess, SkeletonRows, StatusCell } from '../components/ui.jsx'
+import { Empty, Hint, Modal, MonthNav, NoAccess, SkeletonRows, StatusCell } from '../components/ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
 import { fmtDate, monthLabel, num, scheduleNote, statusOf } from '../lib/format.js'
 
@@ -160,7 +160,7 @@ export default function InputWH() {
       <div className="page-head">
         <div>
           <h1>Input WH</h1>
-          <p className="muted">Ketik total qty kaca yang sudah ada di warehouse pada kolom WH, lalu Simpan. Full = samakan dengan QTY.</p>
+          <Hint>Ketik total qty kaca yang sudah ada di warehouse pada kolom WH, lalu Simpan. Full = samakan dengan QTY.</Hint>
         </div>
         {!global && <MonthNav />}
       </div>
@@ -233,7 +233,7 @@ export default function InputWH() {
                 <b className="tnum">{num(over.attempted)}</b> (lebih <b className="tnum">{num(over.attempted - over.order.qty)}</b>).
               </span>
             </p>
-            <p className="muted">Pilih Sesuaikan untuk menyamakan WH dengan QTY dan menutup PO, atau Edit untuk mengisi ulang.</p>
+            <Hint>Pilih Sesuaikan untuk menyamakan WH dengan QTY dan menutup PO, atau Edit untuk mengisi ulang.</Hint>
           </div>
           <div className="modal-actions">
             <button className="btn ghost" onClick={editAgain} disabled={busyFix}>

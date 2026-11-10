@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Search, SearchX } from 'lucide-react'
+import { Download, Search, SearchX } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
 import { Empty, MonthNav, SkeletonRows, StatusCell } from '../components/ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
+import { exportOrdersXlsx } from '../lib/exportExcel.js'
 import { fmtDate, isLate, monthLabel, num, statusOf, todayISO } from '../lib/format.js'
 
 const FILTERS = [
@@ -46,7 +47,22 @@ export default function Orders() {
           <h1>Data PO</h1>
           <p className="muted">{global ? 'Hasil pencarian di semua bulan' : monthLabel(month)}</p>
         </div>
-        {!global && <MonthNav />}
+        <div className="head-actions">
+          {orders.length > 0 && (
+            <button
+              className="btn ghost"
+              onClick={() =>
+                exportOrdersXlsx(
+                  orders.map((o) => ({ po: o.po_buyer, buyer: o.buyer, so: o.so_sap, month: o.month, qty: o.qty, wh: o.wh_qty, sched: o.sched })),
+                  `data-po-${global ? 'pencarian' : month}.xlsx`,
+                )
+              }
+            >
+              <Download size={17} aria-hidden="true" /> Unduh Excel
+            </button>
+          )}
+          {!global && <MonthNav />}
+        </div>
       </div>
 
       <div className="card toolbar">

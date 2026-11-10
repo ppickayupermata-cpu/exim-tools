@@ -1,10 +1,12 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, FileSpreadsheet, UploadCloud } from 'lucide-react'
+import { AlertTriangle, CalendarPlus, CheckCircle2, Download, FileSpreadsheet, UploadCloud } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
-import { NoAccess, Skeleton, useConfirm } from '../components/ui.jsx'
+import { Hint, NoAccess, Skeleton, useConfirm } from '../components/ui.jsx'
 import { flattenGroups, parseWorkbook } from '../lib/parseExcel.js'
-import { monthLabel, num } from '../lib/format.js'
+import { compareWithDb } from '../lib/diffRows.js'
+import { exportOrdersXlsx } from '../lib/exportExcel.js'
+import { fmtDate, monthLabel, num } from '../lib/format.js'
 
 function monthOptions(groups) {
   const set = new Set()
@@ -13,8 +15,11 @@ function monthOptions(groups) {
   return [...set].sort()
 }
 
+// tampilan nilai di kolom Detail: angka dengan pemisah ribuan, bulan & tanggal dalam bahasa Indonesia
+const fmt = (f) => (v) => (v === '-' || v == null ? '-' : f.f === 'qty' ? num(v) : f.f === 'month' ? monthLabel(v) : f.f === 'sched' ? fmtDate(v) : String(v))
+
 export default function Upload() {
-  const { orders, role, setMonth, importRows, toast } = useApp()
+  const { orders, months, role, setMonth, importRows, removeOrders, toast } = useApp()
   const { confirm, dialog } = useConfirm()
   const navigate = useNavigate()
   const fileRef = useRef(null)
@@ -28,6 +33,8 @@ export default function Upload() {
   const [warnings, setWarnings] = useState([])
   const [error, setError] = useState('')
   const [drag, setDrag] = useState(false)
+  const [pick, setPick] = useState({}) // pilihan manual per baris perubahan; default: baru & berubah dicentang, hilang tidak
+  const [view, setView] = useState('all')
 
   async function handleFile(file) {
     if (!file) return
@@ -36,6 +43,8 @@ export default function Upload() {
     setChecks([])
     setIssues([])
     setWarnings([])
+    setPick({})
+    setView('all')
     if (!/\.(xlsx|xlsm|xls)$/i.test(file.name)) return setError('Pilih file Excel (.xlsx, .xlsm, atau .xls).')
     setFileName(file.name)
     setParsing(true)
@@ -60,43 +69,72 @@ export default function Upload() {
   const noSched = rows.filter((r) => !r.sched).length
   const totalQty = rows.reduce((s, r) => s + r.qty, 0)
 
-  // bandingkan dengan data yang sudah tersimpan (PO + SO sama)
-  const diff = (() => {
-    const have = new Map(orders.map((o) => [`${o.po_buyer}|${o.so_sap}`, o]))
-    let fresh = 0, same = 0, changed = 0, wh = 0
-    for (const r of rows) {
-      const o = have.get(`${r.po}|${r.so}`)
-      if (!o) fresh++
-      else if (o.qty === r.qty && o.month === r.month && o.buyer === r.buyer && (!r.sched || o.sched === r.sched)) same++
-      else {
-        changed++
-        if (o.wh_qty > 0) wh++
-      }
-    }
-    return { fresh, same, changed, wh }
-  })()
+  // bandingkan dengan data yang sudah tersimpan (PO + SO sama): baru, berubah, sama, dan hilang dari Excel
+  const cmp = useMemo(() => compareWithDb(rows, orders), [rows, orders])
+  const knownMonths = useMemo(() => new Set(months.map((m) => m.month)), [months])
+  const newMonths = useMemo(() => {
+    const m = new Map()
+    for (const r of rows) if (!knownMonths.has(r.month)) m.set(r.month, (m.get(r.month) || 0) + 1)
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+  }, [rows, knownMonths])
+  const isOn = (kind, key) => pick[`${kind}|${key}`] ?? kind !== 'missing'
+  const setOn = (kind, key, v) => setPick((p) => ({ ...p, [`${kind}|${key}`]: v }))
+  const items = useMemo(
+    () => [
+      ...cmp.added.map((x) => ({ ...x, kind: 'added' })),
+      ...cmp.changed.map((x) => ({ ...x, kind: 'changed' })),
+      ...cmp.missing.map((x) => ({ ...x, kind: 'missing' })),
+    ],
+    [cmp],
+  )
+  const shown = items.filter((x) => view === 'all' || x.kind === view)
+  const chosen = items.filter((x) => isOn(x.kind, x.key))
+  const chosenRows = chosen.filter((x) => x.kind !== 'missing').map((x) => x.row)
+  const chosenGone = chosen.filter((x) => x.kind === 'missing')
+  const chosenChanged = chosen.filter((x) => x.kind === 'changed')
+  const whHit = chosenChanged.filter((x) => x.order.wh_qty > 0).length
+  const nothing = chosen.length === 0
+  const setMany = (list, v) => setPick((p) => ({ ...p, ...Object.fromEntries(list.map((x) => [`${x.kind}|${x.key}`, v])) }))
 
   async function save() {
-    if (diff.changed > 0) {
+    if (chosenGone.length > 0 || chosenChanged.length > 0) {
+      const parts = []
+      if (chosenChanged.length) parts.push(`${num(chosenChanged.length)} PO lama akan diperbarui${whHit ? ` (${num(whHit)} sudah punya qty WH, qty WH tetap dipertahankan)` : ''}`)
+      if (chosenGone.length) parts.push(`${num(chosenGone.length)} PO yang tidak ada lagi di Excel akan DIHAPUS beserta qty WH-nya`)
+      if (chosenRows.length - chosenChanged.length > 0) parts.push(`${num(chosenRows.length - chosenChanged.length)} PO baru ditambahkan`)
       const ok = await confirm({
-        title: 'Ada data lama yang berubah',
-        message: `${num(diff.changed)} PO sudah tersimpan dengan QTY, buyer, atau bulan berbeda dan akan diperbarui${diff.wh ? ` (${num(diff.wh)} di antaranya sudah punya qty WH, qty WH tetap dipertahankan)` : ''}. ${num(diff.fresh)} PO baru ditambahkan.`,
-        confirmLabel: 'Simpan',
+        title: 'Terapkan perubahan?',
+        message: `${parts.join('. ')}.`,
+        confirmLabel: 'Terapkan',
       })
       if (!ok) return
     }
     setSaving(true)
     setError('')
-    const r = await importRows(rows, fileName)
+    let stored = null
+    if (chosenRows.length) {
+      const r = await importRows(chosenRows, fileName)
+      if (!r.ok) {
+        setSaving(false)
+        return setError(r.error)
+      }
+      stored = r.data
+    }
+    if (chosenGone.length) {
+      const r = await removeOrders(chosenGone.map((x) => x.order.id), 'Tidak ada di Excel terbaru')
+      if (!r.ok) {
+        setSaving(false)
+        return setError(`PO baru/berubah sudah tersimpan, tetapi menghapus PO yang hilang gagal: ${r.error}`)
+      }
+    }
     setSaving(false)
-    if (!r.ok) return setError(r.error)
-    const last = rows.map((x) => x.month).sort().pop()
+    const last = chosenRows.map((x) => x.month).sort().pop()
     if (last) setMonth(last)
-    if (r.data.stored !== r.data.total) {
-      setError(`Hanya ${num(r.data.stored)} dari ${num(r.data.total)} PO yang terverifikasi tersimpan. Unggah ulang atau hubungi admin.`)
+    if (stored && stored.stored !== stored.total) {
+      setError(`Hanya ${num(stored.stored)} dari ${num(stored.total)} PO yang terverifikasi tersimpan. Unggah ulang atau hubungi admin.`)
       return
     }
-    toast(`${num(r.data.total)} PO tersimpan dan terverifikasi (${num(r.data.inserted)} baru, ${num(r.data.updated)} diperbarui)`)
+    toast(`Perubahan diterapkan: ${num(stored?.inserted || 0)} PO baru, ${num(stored?.updated || 0)} diperbarui, ${num(chosenGone.length)} dihapus`)
     navigate('/kaca/data')
   }
 
@@ -107,7 +145,7 @@ export default function Upload() {
       <div className="page-head">
         <div>
           <h1>Upload Excel</h1>
-          <p className="muted">Ambil NO. PO BUYER, BUYER, NO. SO SAP, dan QTY dari semua sheet.</p>
+          <Hint>Ambil NO. PO BUYER, BUYER, NO. SO SAP, dan QTY dari semua sheet.</Hint>
         </div>
       </div>
 
@@ -155,9 +193,7 @@ export default function Upload() {
         <section className="card table-card rise">
           <div className="card-pad">
             <h2>Periksa pembagian bulan</h2>
-            <p className="muted">
-              File tidak mencantumkan bulan di tiap baris, jadi bulan dibaca dari judul bagian dan periode sheet. Ubah bulan atau hilangkan centang jika kurang tepat.
-            </p>
+            <Hint>Bulan ditentukan dari tanggal SCHEDULE ABE (kolom jadwal paling kanan yang terisi). PO tanpa jadwal tetap ikut dan masuk bulan dari judul bagian atau periode sheet. Ubah bulan atau hilangkan centang jika kurang tepat.</Hint>
           </div>
           <div className="table-wrap">
             <table>
@@ -203,7 +239,7 @@ export default function Upload() {
                 <CheckCircle2 size={18} aria-hidden="true" /> Semua {num(checks.length)} bagian cocok dengan total di Excel dan tidak ada baris yang terlewat.
               </p>
             ) : (
-              <p className="muted">Periksa selisih dan baris yang terlewat di bawah ini sebelum menyimpan.</p>
+              <Hint>Periksa selisih dan baris yang terlewat di bawah ini sebelum menyimpan.</Hint>
             )}
           </div>
           <div className="table-wrap">
@@ -244,7 +280,7 @@ export default function Upload() {
             <>
               <div className="card-pad">
                 <h2>Baris yang tidak bisa dibaca ({num(issues.length)})</h2>
-                <p className="muted">Baris ini tidak ikut disimpan. Perbaiki di Excel lalu unggah ulang bila memang data PO.</p>
+                <Hint>Baris ini tidak ikut disimpan. Perbaiki di Excel lalu unggah ulang bila memang data PO.</Hint>
               </div>
               <div className="table-wrap">
                 <table>
@@ -274,7 +310,7 @@ export default function Upload() {
             <>
               <div className="card-pad">
                 <h2>Jadwal yang tidak terbaca ({num(warnings.length)})</h2>
-                <p className="muted">PO tetap disimpan, tetapi tanpa SCHEDULE ABE. PPIC bisa mengisinya di menu Edit Data.</p>
+                <Hint>PO tetap disimpan, tetapi tanpa SCHEDULE ABE. PPIC bisa mengisinya di menu Edit Data.</Hint>
               </div>
               <div className="table-wrap">
                 <table>
@@ -304,7 +340,7 @@ export default function Upload() {
             <>
               <div className="card-pad">
                 <h2>PO kembar yang hanya dipakai sekali ({num(dupList.length)})</h2>
-                <p className="muted">PO + SO yang sama muncul lagi di sheet lain (umumnya sisa bulan lalu). Yang dipakai adalah kemunculan pertama.</p>
+                <Hint>PO + SO yang sama muncul lagi di sheet lain (umumnya sisa bulan lalu). Yang dipakai adalah kemunculan dengan jadwal paling baru.</Hint>
               </div>
               <div className="table-wrap dup-scroll">
                 <table>
@@ -334,24 +370,105 @@ export default function Upload() {
               </div>
             </>
           )}
+          <div className="card-pad">
+            <h2>Perubahan dibanding data tersimpan</h2>
+            {newMonths.length > 0 && (
+              <p className="notice info" role="status">
+                <CalendarPlus size={18} aria-hidden="true" /> Bulan baru terdeteksi: {newMonths.map(([m, n]) => `${monthLabel(m)} (${num(n)} PO)`).join(', ')}. Tidak ada di data tersimpan, jadi akan dibuat saat diterapkan.
+              </p>
+            )}
+            {items.length === 0 ? (
+              <p className="ok-line">
+                <CheckCircle2 size={18} aria-hidden="true" /> Tidak ada perubahan: semua {num(cmp.same.length)} PO sama dengan data tersimpan.
+              </p>
+            ) : (
+              <>
+                <Hint>Centang perubahan yang mau diterapkan. PO yang hilang dari Excel tidak dicentang secara bawaan.</Hint>
+                <div className="chips" role="group" aria-label="Filter perubahan">
+                  {[
+                    ['all', `Semua (${items.length})`],
+                    ['added', `Baru (${cmp.added.length})`],
+                    ['changed', `Berubah (${cmp.changed.length})`],
+                    ['missing', `Tidak ada di Excel (${cmp.missing.length})`],
+                  ].map(([id, label]) => (
+                    <button key={id} className={`chip ${view === id ? 'on' : ''}`} onClick={() => setView(id)} aria-pressed={view === id}>
+                      {label}
+                    </button>
+                  ))}
+                  <button className="chip" onClick={() => setMany(shown, true)}>Centang semua</button>
+                  <button className="chip" onClick={() => setMany(shown, false)}>Kosongkan</button>
+                </div>
+              </>
+            )}
+          </div>
+          {items.length > 0 && (
+            <div className="table-wrap dup-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Terapkan</th>
+                    <th>Jenis</th>
+                    <th>NO. PO BUYER</th>
+                    <th>NO. SO SAP</th>
+                    <th>Detail</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((x) => {
+                    const po = x.row?.po ?? x.order.po_buyer
+                    const so = x.row?.so ?? x.order.so_sap
+                    return (
+                      <tr key={`${x.kind}|${x.key}`} className={isOn(x.kind, x.key) ? '' : 'dim'}>
+                        <td>
+                          <input type="checkbox" checked={isOn(x.kind, x.key)} onChange={(e) => setOn(x.kind, x.key, e.target.checked)} aria-label={`Terapkan perubahan PO ${po}`} />
+                        </td>
+                        <td>
+                          <span className={`tag ${x.kind}`}>{x.kind === 'added' ? 'Baru' : x.kind === 'changed' ? 'Berubah' : 'Hilang'}</span>
+                        </td>
+                        <td className="tnum">{po}</td>
+                        <td className="tnum">{so}</td>
+                        <td className="wrap">
+                          {x.kind === 'added' && `${x.row.buyer || '-'} · QTY ${num(x.row.qty)} · ${monthLabel(x.row.month)}${x.row.sched ? ` · ${fmtDate(x.row.sched)}` : ''}`}
+                          {x.kind === 'changed' && (
+                            <>
+                              {x.fields.map((f) => (
+                                <span key={f.f} className="chg">
+                                  <b>{f.label}</b> <s>{fmt(f)(f.from)}</s> → {fmt(f)(f.to)}
+                                </span>
+                              ))}
+                              {x.fields.some((f) => f.f === 'qty' && f.to < x.order.wh_qty) && <span className="chg warn-text">QTY baru lebih kecil dari WH ({num(x.order.wh_qty)})</span>}
+                            </>
+                          )}
+                          {x.kind === 'missing' && `${x.order.buyer || '-'} · QTY ${num(x.order.qty)} · ${monthLabel(x.order.month)}${x.order.wh_qty ? ` · WH ${num(x.order.wh_qty)} ikut terhapus` : ''}`}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
           <div className="card-pad save-bar">
             <div>
               <p>
                 <b className="tnum">{num(rows.length)}</b> PO · total QTY <b className="tnum">{num(totalQty)}</b>
               </p>
               <p className="muted">
-                {num(diff.fresh)} PO baru · {num(diff.same)} sama dengan data tersimpan · {num(diff.changed)} berubah
+                {num(cmp.added.length)} PO baru · {num(cmp.changed.length)} berubah · {num(cmp.same.length)} sama dengan data tersimpan · {num(cmp.missing.length)} tidak ada di Excel
               </p>
-              <p className="muted">
-                SCHEDULE ABE terbaca di {num(rows.length - noSched)} PO (memakai kolom jadwal paling kanan yang terisi){noSched > 0 ? `, ${num(noSched)} PO tanpa jadwal` : ''}.
-              </p>
-              {duplicates > 0 && <p className="muted">{num(duplicates)} baris kembar (PO + SO sama) hanya dipakai sekali.</p>}
+              <p className="muted">SCHEDULE ABE terbaca di {num(rows.length - noSched)} PO{noSched > 0 ? `, ${num(noSched)} PO tanpa jadwal (tetap ikut)` : ''}.</p>
+              {duplicates > 0 && <p className="muted">{num(duplicates)} baris kembar (PO + SO sama) hanya dipakai sekali (jadwal paling baru).</p>}
               {skipped.length > 0 && <p className="muted">Sheet dilewati karena tidak ada kolom yang dicari: {skipped.join(', ')}.</p>}
-              <p className="muted">PO yang sudah ada diperbarui, qty WH yang sudah diinput tetap aman.</p>
+              <Hint>Hanya perubahan yang dicentang yang diterapkan. Qty WH yang sudah diinput tetap aman.</Hint>
             </div>
-            <button className="btn primary" onClick={save} disabled={saving || !rows.length}>
-              {saving ? 'Menyimpan…' : `Simpan ${num(rows.length)} PO`}
-            </button>
+            <div className="save-actions">
+              <button className="btn ghost" onClick={() => exportOrdersXlsx(rows, `filtered-${fileName.replace(/\.[^.]+$/, '')}.xlsx`)} disabled={!rows.length}>
+                <Download size={17} aria-hidden="true" /> Unduh Excel hasil filter
+              </button>
+              <button className="btn primary" onClick={save} disabled={saving || nothing}>
+                {saving ? 'Menyimpan…' : nothing ? 'Tidak ada perubahan dipilih' : `Terapkan ${num(chosen.length)} perubahan`}
+              </button>
+            </div>
           </div>
         </section>
       )}

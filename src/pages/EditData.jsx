@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, Save, Undo2 } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
-import { Empty, Modal, MonthNav, NoAccess, SkeletonRows, useConfirm } from '../components/ui.jsx'
+import { Empty, Hint, Modal, MonthNav, NoAccess, SkeletonRows, useConfirm } from '../components/ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
 import { monthChoices, monthLabel, num } from '../lib/format.js'
 
@@ -192,7 +192,7 @@ export default function EditData() {
       <div className="page-head">
         <div>
           <h1>Edit Data</h1>
-          <p className="muted">Ubah NO. PO BUYER, BUYER, NO. SO SAP, QTY, SCHEDULE ABE, dan bulan. Qty WH diisi oleh warehouse.</p>
+          <Hint>Ubah NO. PO BUYER, BUYER, NO. SO SAP, QTY, SCHEDULE ABE, dan bulan. Qty WH diisi oleh warehouse.</Hint>
         </div>
         <MonthNav />
       </div>

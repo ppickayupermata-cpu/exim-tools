@@ -1,0 +1,20 @@
+import * as XLSX from 'xlsx'
+
+// Unduh daftar PO (hasil filter) sebagai file .xlsx. Kolom mengikuti tabel di aplikasi.
+export function exportOrdersXlsx(list, fileName) {
+  const data = list.map((o, i) => ({
+    NO: i + 1,
+    'NO. PO BUYER': o.po,
+    BUYER: o.buyer,
+    'NO. SO SAP': o.so,
+    BULAN: o.month,
+    QTY: o.qty,
+    ...(o.wh !== undefined ? { WH: o.wh } : {}),
+    'SCHEDULE ABE': o.sched || '',
+  }))
+  const ws = XLSX.utils.json_to_sheet(data)
+  ws['!cols'] = [{ wch: 5 }, { wch: 16 }, { wch: 10 }, { wch: 16 }, { wch: 10 }, { wch: 8 }, ...(list[0]?.wh !== undefined ? [{ wch: 8 }] : []), { wch: 14 }]
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, ws, 'Filtered')
+  XLSX.writeFile(wb, fileName)
+}

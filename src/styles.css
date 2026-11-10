@@ -459,3 +459,22 @@ tr.row-late { background: #fdf1f0; box-shadow: inset 3px 0 0 var(--danger); }
 @media print {
   .wm { display: none !important; }
 }
+
+/* ---- perubahan saat upload ulang ---- */
+.tag { display: inline-flex; align-items: center; justify-content: center; min-width: 64px; height: 24px; padding: 0 8px; border-radius: var(--r-sm); font-size: 0.75rem; font-weight: 600; box-sizing: border-box; }
+.tag.added { background: var(--ok-bg); color: #006100; border: 1px solid #9fd29f; }
+.tag.changed { background: var(--warn-bg); color: #8a5300; border: 1px solid #f3cf8f; }
+.tag.missing { background: #fdecea; color: #9a1f18; border: 1px solid #f1b5b0; }
+.chg { display: inline-block; margin-right: 14px; white-space: nowrap; }
+.chg s { color: var(--muted); }
+.notice.info { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: var(--r-sm); background: #eef4fb; border: 1px solid #c3d6ee; margin: 8px 0; }
+.save-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 640px) { .save-actions { width: 100%; } .save-actions .btn { flex: 1; } .chg { white-space: normal; } }
+
+.head-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+/* ---- keterangan yang disembunyikan ---- */
+.hint { display: block; margin: 2px 0 6px; }
+.hint-btn { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid #9aa5b1; border-radius: 50%; background: #fff; color: var(--muted); cursor: pointer; }
+.hint-btn:hover, .hint-btn[aria-expanded="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.hint-text { display: block; margin-top: 6px; font-size: 0.85rem; color: var(--muted); max-width: 70ch; }

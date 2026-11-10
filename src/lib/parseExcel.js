@@ -96,15 +96,21 @@ export function toIsoDate(v, year) {
   return null
 }
 
+// Kolom yang TIDAK boleh dipakai untuk membaca jadwal/bulan: PO KACA KE ABE, PERMINTAAN KP, dan LEAD TIME.
+// Satu-satunya sumber tanggal adalah kolom SCHEDULE ABE.
+const isIgnoredHeader = (h) => /PO KACA|PERMINTAAN|LEAD ?TIME|\bKP\b/.test(h)
+const isScheduleHeader = (h) => h.includes('SCHEDULE') && !isIgnoredHeader(h)
+
 function findColumns(row) {
-  const cols = { sched: [] }
+  const cols = { sched: [], ignore: new Set() }
   row.forEach((cell, i) => {
     const h = norm(cell)
-    if (h === 'NO. PO BUYER' && cols.po === undefined) cols.po = i
+    if (isIgnoredHeader(h)) cols.ignore.add(i)
+    else if (h === 'NO. PO BUYER' && cols.po === undefined) cols.po = i
     else if (h === 'BUYER' && cols.buyer === undefined) cols.buyer = i
     else if (h === 'NO. SO SAP' && cols.so === undefined) cols.so = i
     else if (h === 'QTY' && cols.qty === undefined) cols.qty = i
-    else if (h.includes('SCHEDULE')) cols.sched.push(i) // "SCHEDULE ABE", "SCHEDULE ABE 12 OKT", dst (jadwal awal lalu jadwal ulang)
+    else if (isScheduleHeader(h)) cols.sched.push(i) // "SCHEDULE ABE", "SCHEDULE ABE 12 OKT", dst (jadwal awal lalu jadwal ulang)
   })
   return cols.po !== undefined && cols.so !== undefined && cols.qty !== undefined ? cols : null
 }
@@ -113,6 +119,7 @@ function findColumns(row) {
 function rowMarker(row, cols) {
   const from = Math.max(cols.po, cols.so, cols.buyer ?? 0) + 1 // setelah kolom SO/BUYER, agar kode buyer tidak dikira bulan
   for (let i = from; i < cols.qty; i++) {
+    if (cols.ignore.has(i)) continue // PO KACA KE ABE / PERMINTAAN KP tidak ikut menentukan bulan
     const m = typeof row[i] === 'string' ? abbrMonth(row[i]) : null
     if (m) return m
   }
@@ -125,6 +132,8 @@ function rowMarker(row, cols) {
  *  sections : pencocokan total tiap bagian dengan angka total di Excel
  *  issues   : baris yang tidak bisa dibaca (tidak ada yang dibuang diam-diam)
  * Aturan bulan per baris:
+ *  0. Utama: bulan dari tanggal SCHEDULE ABE (kolom jadwal paling kanan yang terisi). Kolom PO KACA KE ABE / PERMINTAAN KP tidak dipakai.
+ *  Bila jadwal kosong, cadangan:
  *  1. Setelah baris judul bulan (mis. "OKTOBER 2026") -> bulan itu (rentang "JANUARI - FEBRUARI" memakai penanda baris).
  *  2. Blok pembuka sebelum judul/subtotal pertama (sisa bulan lalu, penanda "DEC") -> bulan penanda, tahun sebelumnya.
  *  3. Selain itu -> bulan dari "PERIODE" sheet.
@@ -132,16 +141,24 @@ function rowMarker(row, cols) {
 export async function parseWorkbook(file) {
   const buf = await file.arrayBuffer()
   const wb = XLSX.read(buf, { type: 'array' })
+  const sheets = wb.SheetNames.map((name) => ({
+    name,
+    rows: XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: null, blankrows: true }),
+  }))
+  return parseSheets(sheets)
+}
+
+// Inti pembacaan (terpisah dari pembaca file supaya bisa diuji): sheets = [{ name, rows: array of array }]
+export function parseSheets(sheets) {
   const groups = new Map()
-  const sheetOrder = new Map(wb.SheetNames.map((n, i) => [n, i]))
+  const sheetOrder = new Map(sheets.map((sh, i) => [sh.name, i]))
   const sections = []
   const issues = []
   const warnings = []
   const skipped = []
   let seq = 0
 
-  for (const name of wb.SheetNames) {
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: null, blankrows: true })
+  for (const { name, rows } of sheets) {
     let headerIdx = -1
     let cols = null
     for (let i = 0; i < Math.min(rows.length, 30); i++) {
@@ -227,6 +244,21 @@ export async function parseWorkbook(file) {
         continue
       }
 
+      // SCHEDULE ABE: kolom paling kanan yang terisi = jadwal terbaru (jadwal ulang menimpa jadwal lama)
+      let sched = null
+      let badSched = null
+      for (let k = cols.sched.length - 1; k >= 0; k--) {
+        const raw = r[cols.sched[k]]
+        if (blank(raw)) continue
+        const iso = toIsoDate(raw, period.year)
+        if (iso) {
+          sched = iso
+          break
+        }
+        badSched = badSched ?? raw
+      }
+      if (!sched && badSched !== null) warnings.push({ sheet: name, row: rowNo, text: `${idText(po)} | jadwal: ${String(badSched).trim()}`, reason: 'Tanggal SCHEDULE ABE tidak terbaca, disimpan tanpa jadwal' })
+
       const marker = rowMarker(r, cols)
       let month
       let label
@@ -245,20 +277,9 @@ export async function parseWorkbook(file) {
         if (!inOpening && !block) block = mainRec = mainRec || newRec(label, null)
       }
 
-      // SCHEDULE ABE: kolom paling kanan yang terisi = jadwal terbaru (jadwal ulang menimpa jadwal lama)
-      let sched = null
-      let badSched = null
-      for (let k = cols.sched.length - 1; k >= 0; k--) {
-        const raw = r[cols.sched[k]]
-        if (blank(raw)) continue
-        const iso = toIsoDate(raw, period.year)
-        if (iso) {
-          sched = iso
-          break
-        }
-        badSched = badSched ?? raw
-      }
-      if (!sched && badSched !== null) warnings.push({ sheet: name, row: rowNo, text: `${idText(po)} | jadwal: ${String(badSched).trim()}`, reason: 'Tanggal SCHEDULE ABE tidak terbaca, disimpan tanpa jadwal' })
+      // Bulan ditentukan oleh tanggal SCHEDULE ABE (kolom jadwal paling kanan yang terisi).
+      // Hanya bila jadwal kosong / tidak terbaca, dipakai bulan dari judul bagian atau periode sheet.
+      if (sched) month = sched.slice(0, 7)
 
       push(month, label, {
         sched,
@@ -298,20 +319,27 @@ export async function parseWorkbook(file) {
 // Gabungkan grup terpilih jadi baris siap kirim. PO+SO kembar (mis. sisa bulan lalu yang muncul di setiap sheet)
 // hanya dipakai sekali; daftar kembar dikembalikan agar bisa ditampilkan.
 export function flattenGroups(groups) {
-  const seen = new Map()
-  const rows = []
-  const dups = []
+  const best = new Map()
+  const all = []
   for (const g of groups) {
     if (!g.include) continue
     for (const r of g.rows) {
+      const row = { ...r, month: g.month }
+      all.push(row)
       const key = `${r.po}|${r.so}`
-      if (seen.has(key)) {
-        dups.push({ po: r.po, so: r.so, qty: r.qty, sheet: r.sheet, row: r.row, keptIn: seen.get(key) })
-        continue
-      }
-      seen.set(key, `${r.sheet} baris ${r.row}`)
-      rows.push({ ...r, month: g.month })
+      const cur = best.get(key)
+      // PO kembar di beberapa sheet: pakai yang jadwalnya paling baru (jadwal ulang ada di sheet belakangan); seri -> yang pertama
+      if (!cur || (row.sched || '') > (cur.sched || '')) best.set(key, row)
     }
   }
+  const rows = []
+  const dups = []
+  for (const row of all) {
+    const key = `${row.po}|${row.so}`
+    const keep = best.get(key)
+    if (keep === row) rows.push(row)
+    else dups.push({ po: row.po, so: row.so, qty: row.qty, sheet: row.sheet, row: row.row, keptIn: `${keep.sheet} baris ${keep.row}` })
+  }
+  rows.sort((x, y) => x.seq - y.seq)
   return { rows, duplicates: dups.length, dupList: dups }
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, CircleDashed, CircleDot, Lock, RefreshCw, X } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, CircleDashed, CircleDot, Info, Lock, RefreshCw, X } from 'lucide-react'
 import { useApp } from './AppContext.jsx'
 import { monthLabel, num, pct, scheduleNote, STATUS_LABEL, statusOf } from '../lib/format.js'
 
@@ -43,6 +43,23 @@ export function StatusCell({ order }) {
       <StatusBadge order={order} />
       <span className={`note ${note.tone}`}>{note.text}</span>
     </div>
+  )
+}
+
+// Keterangan tambahan: disembunyikan secara bawaan, tampil saat ikon i diklik
+export function Hint({ children }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <span className="hint">
+      <button type="button" className="hint-btn" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-label="Tampilkan keterangan" title="Keterangan">
+        <Info size={15} aria-hidden="true" />
+      </button>
+      {open && (
+        <span className="hint-text" role="note">
+          {children}
+        </span>
+      )}
+    </span>
   )
 }
 
