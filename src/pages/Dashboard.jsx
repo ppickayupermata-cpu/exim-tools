@@ -1,9 +1,9 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlarmClock, Boxes, CheckCircle2, ClipboardCheck, PackageCheck, Sigma, Upload as UploadIcon } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
-import { Empty, MonthNav, ProgressBar, Skeleton } from '../components/ui.jsx'
-import { isLate, monthLabel, num, pct, statusOf, timeAgo, todayISO } from '../lib/format.js'
+import { Empty, Modal, MonthNav, ProgressBar, Skeleton } from '../components/ui.jsx'
+import { dayDiff, fmtDate, isLate, monthLabel, num, pct, statusOf, timeAgo, todayISO } from '../lib/format.js'
 
 function Stat({ icon: Icon, label, value, note, i }) {
   return (
@@ -30,14 +30,104 @@ function StatSkeleton() {
   )
 }
 
+
+// ---------- Urgensi jadwal (SCHEDULE ABE) ----------
+// merah: telat / hari jadwal | kuning: <= 3 hari | hijau: <= 7 hari | biru: > 7 hari | abu: tanpa jadwal | selesai: qty WH penuh
+function urgencyOf(o, today) {
+  if (o.qty > 0 ? o.wh_qty >= o.qty : true) return { rank: 6, tone: 'done', label: 'Selesai' }
+  if (!o.sched) return { rank: 5, tone: 'none', label: 'Belum ada jadwal' }
+  const d = dayDiff(o.sched, today)
+  if (d < 0) return { rank: 0, tone: 'late', label: `Telat ${-d} hari` }
+  if (d === 0) return { rank: 1, tone: 'late', label: 'Jadwal hari ini' }
+  if (d <= 3) return { rank: 2, tone: 'yellow', label: `${d} hari lagi` }
+  if (d <= 7) return { rank: 3, tone: 'green', label: `${d} hari lagi` }
+  return { rank: 4, tone: 'safe', label: `${d} hari lagi` }
+}
+const byUrgency = (a, b) => a.u.rank - b.u.rank || (a.o.sched || '9').localeCompare(b.o.sched || '9') || a.o.id - b.o.id
+const BAR_TONE = { late: 'red', yellow: 'yellow', green: 'green', done: 'ok' }
+
+function buildMonths(orders, today) {
+  const by = new Map()
+  for (const o of orders) {
+    const m = by.get(o.month) || { month: o.month, qty: 0, wh: 0, items: [] }
+    m.qty += o.qty
+    m.wh += Math.min(o.wh_qty, o.qty)
+    m.items.push({ o, u: urgencyOf(o, today) })
+    by.set(o.month, m)
+  }
+  const list = [...by.values()].map((m) => {
+    m.items.sort(byUrgency)
+    const top = m.items[0]
+    const open = m.items.filter((x) => x.u.rank < 6)
+    return { ...m, u: top.u, open: open.length, nearest: open.find((x) => x.o.sched)?.o.sched || '' }
+  })
+  return list.sort((a, b) => a.u.rank - b.u.rank || (a.nearest || '9').localeCompare(b.nearest || '9') || b.month.localeCompare(a.month))
+}
+
+function MonthDetail({ m, onClose }) {
+  const groups = useMemo(() => {
+    const g = new Map()
+    for (const it of m.items) {
+      const k = it.o.buyer || '-'
+      const x = g.get(k) || { buyer: k, qty: 0, wh: 0, items: [] }
+      x.qty += it.o.qty
+      x.wh += Math.min(it.o.wh_qty, it.o.qty)
+      x.items.push(it)
+      g.set(k, x)
+    }
+    return [...g.values()].sort((a, b) => a.items[0].u.rank - b.items[0].u.rank || a.buyer.localeCompare(b.buyer))
+  }, [m])
+  return (
+    <Modal title={`Rincian ${monthLabel(m.month)}`} onClose={onClose} tone="wide">
+      <div className="modal-body">
+        <p className="muted tnum">
+          {num(m.items.length)} PO · diterima {num(m.wh)} / {num(m.qty)} ({pct(m.wh, m.qty)}%) · {num(m.open)} belum penuh
+        </p>
+        {groups.map((g) => (
+          <section key={g.buyer} className="mdet-group">
+            <div className="mdet-head">
+              <strong>{g.buyer}</strong>
+              <span className="tnum muted">
+                {num(g.wh)} / {num(g.qty)} · {pct(g.wh, g.qty)}%
+              </span>
+            </div>
+            <ul className="mdet-list">
+              {g.items.map(({ o, u }) => (
+                <li key={o.id} className={`mdet-row t-${u.tone}`}>
+                  <div className="mdet-main">
+                    <span className="tnum">
+                      <strong>PO {o.po_buyer}</strong> · SO {o.so_sap}
+                    </span>
+                    <span className="muted tnum">{o.sched ? `Schedule ABE ${fmtDate(o.sched)}` : 'Schedule ABE -'}</span>
+                  </div>
+                  <div className="mdet-qty tnum">
+                    {num(Math.min(o.wh_qty, o.qty))} / {num(o.qty)}
+                    <small className="muted"> {pct(o.wh_qty, o.qty)}%</small>
+                  </div>
+                  <span className={`urg ${u.tone}`}>{u.label}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+      <div className="modal-actions">
+        <button className="btn primary" onClick={onClose}>
+          Tutup
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
 export default function Dashboard() {
   const { orders, months, month, loading, role } = useApp()
+  const [detail, setDetail] = useState(null) // bulan (YYYY-MM) yang rinciannya dibuka
 
   const s = useMemo(() => {
     const list = orders.filter((o) => o.month === month)
     const today = todayISO()
     const t = { orders: list.length, qty: 0, wh: 0, closed: 0, partial: 0, empty: 0, late: 0 }
-    const by = new Map()
     for (const o of list) {
       const st = statusOf(o)
       if (isLate(o, today)) t.late++
@@ -46,16 +136,13 @@ export default function Dashboard() {
       if (st === 'close') t.closed++
       else if (st === 'empty') t.empty++
       else t.partial++
-      const key = o.buyer || '-'
-      const b = by.get(key) || { buyer: key, qty: 0, wh: 0 }
-      b.qty += o.qty
-      b.wh += Math.min(o.wh_qty, o.qty)
-      by.set(key, b)
     }
-    const buyers = [...by.values()].sort((a, b) => b.qty - a.qty).slice(0, 8)
     const recent = list.filter((o) => o.wh_updated_at).sort((a, b) => new Date(b.wh_updated_at) - new Date(a.wh_updated_at)).slice(0, 6)
-    return { t, buyers, recent }
+    return { t, recent }
   }, [orders, month])
+
+  const monthRows = useMemo(() => buildMonths(orders, todayISO()), [orders])
+  const opened = monthRows.find((m) => m.month === detail)
 
   const head = (
     <div className="page-head">
@@ -89,7 +176,7 @@ export default function Dashboard() {
     )
   }
 
-  const { t, buyers, recent } = s
+  const { t, recent } = s
   return (
     <>
       {head}
@@ -109,27 +196,35 @@ export default function Dashboard() {
 
       <section className="split">
         <div className="card rise" style={{ '--i': 4 }}>
-          <h2>Progres per buyer</h2>
+          <h2>Progres per bulan</h2>
           {loading ? (
             <div className="stack">
               {Array.from({ length: 5 }, (_, i) => <Skeleton key={i} h={34} />)}
             </div>
-          ) : buyers.length ? (
-            <ul className="bars">
-              {buyers.map((b) => (
-                <li key={b.buyer}>
-                  <div className="bars-top">
-                    <strong>{b.buyer}</strong>
-                    <span className="tnum muted">
-                      {num(b.wh)} / {num(b.qty)}
-                    </span>
-                  </div>
-                  <ProgressBar value={b.wh} max={b.qty} tone={b.wh >= b.qty ? 'ok' : ''} />
+          ) : monthRows.length ? (
+            <ul className="bars months">
+              {monthRows.map((m) => (
+                <li key={m.month}>
+                  <button type="button" className={`month-row t-${m.u.tone}`} onClick={() => setDetail(m.month)} aria-label={`Lihat rincian ${monthLabel(m.month)}`}>
+                    <div className="bars-top">
+                      <strong>{monthLabel(m.month)}</strong>
+                      <span className="tnum">
+                        <strong>{pct(m.wh, m.qty)}%</strong> <span className="muted">· {num(m.wh)} / {num(m.qty)}</span>
+                      </span>
+                    </div>
+                    <ProgressBar value={m.wh} max={m.qty} tone={BAR_TONE[m.u.tone] || ''} />
+                    <div className="month-sub">
+                      <span className={`urg ${m.u.tone}`}>{m.u.rank === 6 ? 'Semua PO selesai' : m.u.label}</span>
+                      <span className="muted tnum">
+                        {m.open ? `${num(m.open)} PO belum penuh${m.nearest ? ` · jadwal ${fmtDate(m.nearest)}` : ''}` : `${num(m.items.length)} PO`}
+                      </span>
+                    </div>
+                  </button>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="muted">Belum ada data buyer di bulan ini.</p>
+            <p className="muted">Belum ada data PO.</p>
           )}
         </div>
 
@@ -171,6 +266,7 @@ export default function Dashboard() {
           )}
         </div>
       </section>
+      {opened && <MonthDetail m={opened} onClose={() => setDetail(null)} />}
     </>
   )
 }

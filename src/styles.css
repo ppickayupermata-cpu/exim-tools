@@ -478,3 +478,38 @@ tr.row-late { background: #fdf1f0; box-shadow: inset 3px 0 0 var(--danger); }
 .hint-btn { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid #9aa5b1; border-radius: 50%; background: #fff; color: var(--muted); cursor: pointer; }
 .hint-btn:hover, .hint-btn[aria-expanded="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
 .hint-text { display: block; margin-top: 6px; font-size: 0.85rem; color: var(--muted); max-width: 70ch; }
+
+/* ---------- Progres per bulan & urgensi jadwal ---------- */
+.progress span.red { background: var(--danger); }
+.progress span.yellow { background: #f2b01e; }
+.progress span.green { background: #2e9e4f; }
+.months { max-height: 520px; overflow: auto; padding-right: 4px; }
+.month-row { all: unset; box-sizing: border-box; display: block; width: 100%; cursor: pointer; padding: 10px 12px; border-radius: var(--r-sm); border: 1px solid var(--surface); border-left: 4px solid var(--line); transition: background 0.15s; }
+.month-row:hover { background: #f7f8f9; }
+.month-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.month-row.t-late { border-left-color: var(--danger); background: #fdf1f0; }
+.month-row.t-yellow { border-left-color: #f2b01e; }
+.month-row.t-green { border-left-color: #2e9e4f; }
+.month-row.t-safe { border-left-color: var(--accent); }
+.month-row.t-done { border-left-color: var(--ok); }
+.month-sub { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 0.8rem; }
+.urg { display: inline-block; padding: 3px 8px; border-radius: var(--r-sm); font-size: 0.74rem; font-weight: 700; white-space: nowrap; background: #eceef0; color: #4b5560; }
+.urg.late { background: var(--danger); color: #fff; }
+.urg.yellow { background: #fff1c2; color: #7a5600; }
+.urg.green { background: #dff3e4; color: #1b6b32; }
+.urg.safe { background: #e1f4fb; color: #00709a; }
+.urg.done { background: var(--ok-bg); color: #006100; }
+.modal.wide { width: min(760px, 100%); }
+.modal.wide .modal-body { max-height: 65vh; overflow: auto; }
+.mdet-group { display: grid; gap: 6px; }
+.mdet-head { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 2px solid var(--surface); }
+.mdet-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.mdet-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 8px 10px; border-radius: var(--r-sm); border: 1px solid #eceef0; border-left: 4px solid var(--line); font-size: 0.875rem; }
+.mdet-row.t-late { border-left-color: var(--danger); background: #fdf1f0; }
+.mdet-row.t-yellow { border-left-color: #f2b01e; }
+.mdet-row.t-green { border-left-color: #2e9e4f; }
+.mdet-row.t-safe { border-left-color: var(--accent); }
+.mdet-row.t-done { border-left-color: var(--ok); background: #f4fbf4; }
+.mdet-main { display: grid; gap: 2px; min-width: 0; }
+.mdet-qty { text-align: right; }
+@media (max-width: 640px) { .mdet-row { grid-template-columns: 1fr auto; } .mdet-row .urg { grid-column: 1 / -1; justify-self: start; } }
