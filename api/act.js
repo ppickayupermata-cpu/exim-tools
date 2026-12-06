@@ -59,17 +59,18 @@ export default async function handler(req, res) {
         return send(res, 200, { ok: true, total: list.length, stored: chk.n, inserted, updated: list.length - inserted })
       }
 
-      case 'setWh': { // input qty warehouse. mode: set (total WH) | full (samakan dengan QTY)
+      case 'setWh': { // input qty warehouse. mode: add (tambah ke WH) | set (koreksi total WH) | full (samakan dengan QTY)
         if (!role.wh) return forbid()
         const id = Number(b.id)
         const mode = b.mode
         const value = Math.round(Number(b.qty))
         if (!Number.isInteger(id)) return send(res, 400, { error: 'id tidak valid.' })
-        if (!['set', 'full'].includes(mode)) return send(res, 400, { error: 'Mode tidak valid.' })
+        if (!['add', 'set', 'full'].includes(mode)) return send(res, 400, { error: 'Mode tidak valid.' })
         if (mode === 'set' && (!Number.isFinite(value) || value < 0)) return send(res, 400, { error: 'Qty harus angka 0 atau lebih.' })
+        if (mode === 'add' && (!Number.isFinite(value) || value <= 0)) return send(res, 400, { error: 'Qty tambahan harus lebih dari 0.' })
 
-        const target = mode === 'full' ? 'o.qty' : '$2'
-        const guard = mode === 'full' ? '' : 'and $2 <= o.qty'
+        const target = mode === 'full' ? 'o.qty' : mode === 'add' ? 'o.wh_qty + $2' : '$2'
+        const guard = mode === 'full' ? '' : mode === 'add' ? 'and o.wh_qty + $2 <= o.qty' : 'and $2 <= o.qty'
         const rows = await db.query(
           `with old as (select id, wh_qty from orders where id = $1)
            update orders o set wh_qty = ${target}, wh_updated_at = now(), wh_by = ${mode === 'full' ? '$2' : '$3'}
@@ -79,12 +80,12 @@ export default async function handler(req, res) {
         )
         if (rows.length) {
           const { prev, ...o } = rows[0]
-          await logQ(db, 'wh', user.username, `PO ${o.po_buyer} · SO ${o.so_sap}: WH ${n(prev)} → ${n(o.wh_qty)} dari QTY ${n(o.qty)}${mode === 'full' ? ' (Full)' : ''}`)
+          await logQ(db, 'wh', user.username, `PO ${o.po_buyer} · SO ${o.so_sap}: WH ${n(prev)} → ${n(o.wh_qty)} dari QTY ${n(o.qty)}${mode === 'full' ? ' (Full)' : mode === 'add' ? ` (tambah ${n(value)})` : ' (koreksi)'}`)
           return send(res, 200, { ok: true, order: num(o) })
         }
         const [cur] = await db.query(`select ${OCOLS} from orders o where o.id = $1`, [id])
         if (!cur) return send(res, 404, { error: 'Data tidak ditemukan.' })
-        return send(res, 409, { error: 'Qty WH melebihi QTY.', code: 'OVER', order: num(cur), attempted: value })
+        return send(res, 409, { error: 'Qty WH melebihi QTY.', code: 'OVER', order: num(cur), attempted: mode === 'add' ? cur.wh_qty + value : value })
       }
 
       case 'setRevision': { // Warehouse: revisi (WH berkurang) atau close revisi (WH bertambah kembali)

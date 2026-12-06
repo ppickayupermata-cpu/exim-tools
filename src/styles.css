@@ -540,3 +540,11 @@ tr.row-late { background: #fdf1f0; box-shadow: inset 3px 0 0 var(--danger); }
 .mdet-rev { display: flex; gap: 6px; flex-wrap: wrap; grid-column: 1 / -1; font-size: 0.78rem; }
 .mdet-rev span { padding: 2px 8px; border-radius: var(--r-sm); background: #fff1c2; color: #7a5600; }
 .mdet-rev span.done { background: #dff3e4; color: #1b6b32; }
+
+.wh-now { font-size: 0.74rem; color: var(--muted); margin-bottom: 4px; }
+.wh-now b { color: var(--ink); font-size: 0.85rem; }
+
+.wh-rev { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+.wh-rev .btn { min-height: 32px; padding: 4px 10px; font-size: 0.8rem; }
+.rev-info { font-size: 0.72rem; color: var(--muted); }
+.rev-info.open { color: #8a5300; font-weight: 600; }

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, CheckCheck, PackageSearch, Pencil, Save, Wand2 } from 'lucide-react'
+import { AlertTriangle, CheckCheck, PackageSearch, Pencil, Plus, RotateCcw, Wand2 } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
 import { Empty, Hint, Modal, MonthNav, NoAccess, SkeletonRows, StatusCell } from '../components/ui.jsx'
+import RevisionModal from '../components/RevisionModal.jsx'
 import { useDebounced } from '../lib/hooks.js'
 import { fmtDate, monthLabel, num, scheduleNote, statusOf } from '../lib/format.js'
 
-function WhRow({ order, index, showMonth, onSaved, onOver }) {
+function WhRow({ order, index, showMonth, onSaved, onOver, onRev }) {
   const { setWh } = useApp()
   const [draft, setDraft] = useState(null) // null = tidak sedang diedit
   const [busy, setBusy] = useState(false)
@@ -15,9 +16,9 @@ function WhRow({ order, index, showMonth, onSaved, onOver }) {
   const note = scheduleNote(order)
   const late = note.tone === 'late'
   const left = Math.max(0, order.qty - order.wh_qty)
-  const current = order.wh_qty ? String(order.wh_qty) : ''
-  const shown = draft ?? current
-  const dirty = draft !== null && draft !== current
+  const sisaRev = order.rev_qty - order.close_qty
+  const shown = draft ?? ''
+  const typed = draft !== null && draft !== ''
 
   // WH berubah (Full, Sesuaikan, atau input orang lain): tampilkan angka tersimpan, buang ketikan lama
   useEffect(() => {
@@ -37,13 +38,16 @@ function WhRow({ order, index, showMonth, onSaved, onOver }) {
     else setErr(r.error)
   }
 
-  function submit() {
-    if (!dirty) return
+  // mode 'add': tambahkan ke WH yang sudah ada | 'set': koreksi total WH menjadi angka yang diketik
+  function submit(mode) {
+    if (!typed) return
     const raw = draft.trim()
-    if (raw !== '' && !/^\d+$/.test(raw)) return setErr('Isi dengan angka bulat.')
-    const n = raw === '' ? 0 : Number(raw)
-    if (n > order.qty) return onOver({ order, attempted: n, ref })
-    run('set', n)
+    if (!/^\d+$/.test(raw)) return setErr('Isi dengan angka bulat.')
+    const n = Number(raw)
+    if (mode === 'add' && n <= 0) return setErr('Qty tambahan harus lebih dari 0.')
+    const total = mode === 'add' ? order.wh_qty + n : n
+    if (total > order.qty) return onOver({ order, attempted: total, ref })
+    run(mode, n)
   }
 
   return (
@@ -61,6 +65,9 @@ function WhRow({ order, index, showMonth, onSaved, onOver }) {
       {showMonth && <td>{monthLabel(order.month)}</td>}
       <td className="r tnum">{num(order.qty)}</td>
       <td className="wh-cell">
+        <div className="wh-now tnum">
+          Total WH <b>{num(order.wh_qty)}</b>
+        </div>
         <div className="wh-input">
           <input
             ref={ref}
@@ -73,22 +80,39 @@ function WhRow({ order, index, showMonth, onSaved, onOver }) {
               setErr('')
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') submit()
+              if (e.key === 'Enter') submit('add')
               if (e.key === 'Escape') {
                 setDraft(null)
                 setErr('')
               }
             }}
-            placeholder="0"
+            placeholder="Qty"
             aria-label={`Qty WH untuk PO ${order.po_buyer}`}
             aria-invalid={!!err}
           />
-          <button type="button" className="btn primary" disabled={busy || !dirty} onClick={submit} aria-label="Simpan qty WH">
-            <Save size={16} aria-hidden="true" /> <span className="lbl">Simpan</span>
+          <button type="button" className="btn primary" disabled={busy || !typed || closed} onClick={() => submit('add')} title="Tambahkan qty ke total WH yang sudah ada" aria-label="Tambah qty WH">
+            <Plus size={16} aria-hidden="true" /> <span className="lbl">Tambah</span>
+          </button>
+          <button type="button" className="btn ghost" disabled={busy || !typed} onClick={() => submit('set')} title="Betulkan total WH menjadi angka yang diketik" aria-label="Edit total qty WH">
+            <Pencil size={16} aria-hidden="true" /> <span className="lbl">Edit</span>
           </button>
           <button type="button" className="btn ghost" disabled={busy || closed} onClick={() => run('full')} title="Samakan WH dengan QTY dan tutup PO">
             <CheckCheck size={16} aria-hidden="true" /> Full
           </button>
+        </div>
+        <div className="wh-rev">
+          <button type="button" className="btn ghost" disabled={busy || order.wh_qty <= 0} onClick={() => onRev({ order, kind: 'revisi' })} title={order.wh_qty <= 0 ? 'Qty WH masih 0' : 'Input barang revisi (qty WH berkurang)'}>
+            <RotateCcw size={15} aria-hidden="true" /> Revisi
+          </button>
+          <button type="button" className="btn ghost" disabled={busy || sisaRev <= 0} onClick={() => onRev({ order, kind: 'close' })} title={sisaRev <= 0 ? 'Tidak ada revisi yang menunggu close' : 'Input revisi selesai (qty WH bertambah)'}>
+            <CheckCheck size={15} aria-hidden="true" /> Close
+          </button>
+          {order.rev_qty > 0 && (
+            <small className={`rev-info tnum ${sisaRev > 0 ? 'open' : ''}`}>
+              Revisi {num(order.rev_qty)} · Close {num(order.close_qty)}
+              {sisaRev > 0 ? ` · sisa ${num(sisaRev)}` : ''}
+            </small>
+          )}
         </div>
         {err && (
           <p className="cell-err" role="alert">
@@ -111,6 +135,7 @@ export default function InputWH() {
   const [open, setOpen] = useState(true) // true = hanya yang belum close
   const [allMonths, setAllMonths] = useState(false)
   const [over, setOver] = useState(null)
+  const [rev, setRev] = useState(null) // { order, kind } form revisi / close
   const [busyFix, setBusyFix] = useState(false)
   const dq = useDebounced(q, 150).trim().toLowerCase()
   const global = allMonths && dq.length > 0
@@ -132,7 +157,7 @@ export default function InputWH() {
     toast(
       order.wh_qty === order.qty
         ? `PO ${order.po_buyer} close (${num(order.qty)})`
-        : `WH ${order.po_buyer} tersimpan: ${num(order.wh_qty)} dari ${num(order.qty)}`,
+        : `WH ${order.po_buyer} tersimpan: total ${num(order.wh_qty)} dari ${num(order.qty)}`,
     )
   }
 
@@ -160,7 +185,7 @@ export default function InputWH() {
       <div className="page-head">
         <div>
           <h1>Input WH</h1>
-          <Hint>Ketik total qty kaca yang sudah ada di warehouse pada kolom WH, lalu Simpan. Full = samakan dengan QTY.</Hint>
+          <Hint>Ketik qty lalu pilih: Tambah = ditambahkan ke total WH (mis. 100 + 50 = 150, juga lewat Enter). Edit = total WH diganti menjadi angka yang diketik, untuk membetulkan salah input. Full = samakan dengan QTY. Revisi = barang dikembalikan untuk direvisi (WH berkurang); Close = barang revisi sudah selesai (WH bertambah lagi).</Hint>
         </div>
         {!global && <MonthNav />}
       </div>
@@ -215,7 +240,7 @@ export default function InputWH() {
               </thead>
               <tbody>
                 {orders.map((o, i) => (
-                  <WhRow key={o.id} order={o} index={i} showMonth={global} onSaved={saved} onOver={setOver} />
+                  <WhRow key={o.id} order={o} index={i} showMonth={global} onSaved={saved} onOver={setOver} onRev={setRev} />
                 ))}
               </tbody>
             </table>
@@ -237,7 +262,7 @@ export default function InputWH() {
           </div>
           <div className="modal-actions">
             <button className="btn ghost" onClick={editAgain} disabled={busyFix}>
-              <Pencil size={17} aria-hidden="true" /> Edit
+              <Pencil size={17} aria-hidden="true" /> Ubah input
             </button>
             <button className="btn primary" onClick={fixToFull} disabled={busyFix}>
               <Wand2 size={17} aria-hidden="true" /> Sesuaikan ke {num(over.order.qty)}
@@ -245,6 +270,7 @@ export default function InputWH() {
           </div>
         </Modal>
       )}
+      {rev && <RevisionModal target={rev} onClose={() => setRev(null)} />}
     </>
   )
 }
