@@ -11,9 +11,10 @@ export function exportOrdersXlsx(list, fileName) {
     QTY: o.qty,
     ...(o.wh !== undefined ? { WH: o.wh } : {}),
     'SCHEDULE ABE': o.sched || '',
+    ...(o.rev !== undefined ? { REVISI: o.rev, 'TGL REVISI': o.revDate || '', CLOSE: o.close, 'TGL CLOSE': o.closeDate || '' } : {}),
   }))
   const ws = XLSX.utils.json_to_sheet(data)
-  ws['!cols'] = [{ wch: 5 }, { wch: 16 }, { wch: 10 }, { wch: 16 }, { wch: 10 }, { wch: 8 }, ...(list[0]?.wh !== undefined ? [{ wch: 8 }] : []), { wch: 14 }]
+  ws['!cols'] = [{ wch: 5 }, { wch: 16 }, { wch: 10 }, { wch: 16 }, { wch: 10 }, { wch: 8 }, ...(list[0]?.wh !== undefined ? [{ wch: 8 }] : []), { wch: 14 }, ...(list[0]?.rev !== undefined ? [{ wch: 9 }, { wch: 13 }, { wch: 9 }, { wch: 13 }] : [])]
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, 'Filtered')
   XLSX.writeFile(wb, fileName)

@@ -5,7 +5,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const ids = (a) => JSON.stringify((Array.isArray(a) ? a : []).slice(0, 5000).map(String))
 const n = (v) => Number(v).toLocaleString('id-ID')
 const okDate = (v) => (typeof v === 'string' && DATE_RE.test(v) && !Number.isNaN(Date.parse(v)) ? v : null)
-const OCOLS = "o.id, o.po_buyer, o.buyer, o.so_sap, o.qty, o.month, o.sheet, o.wh_qty, o.wh_updated_at, o.wh_by, to_char(o.sched, 'YYYY-MM-DD') as sched"
+const OCOLS = "o.id, o.po_buyer, o.buyer, o.so_sap, o.qty, o.month, o.sheet, o.wh_qty, o.wh_updated_at, o.wh_by, to_char(o.sched, 'YYYY-MM-DD') as sched, o.rev_qty, to_char(o.rev_date, 'YYYY-MM-DD') as rev_date, o.close_qty, to_char(o.close_date, 'YYYY-MM-DD') as close_date"
 const num = (o) => ({ ...o, id: Number(o.id) })
 
 // Semua perubahan data lewat sini; hak akses dicek di server berdasarkan token login.
@@ -85,6 +85,42 @@ export default async function handler(req, res) {
         const [cur] = await db.query(`select ${OCOLS} from orders o where o.id = $1`, [id])
         if (!cur) return send(res, 404, { error: 'Data tidak ditemukan.' })
         return send(res, 409, { error: 'Qty WH melebihi QTY.', code: 'OVER', order: num(cur), attempted: value })
+      }
+
+      case 'setRevision': { // Warehouse: revisi (WH berkurang) atau close revisi (WH bertambah kembali)
+        if (!role.wh) return forbid()
+        const id = Number(b.id)
+        const kind = b.kind
+        const qty = Math.round(Number(b.qty))
+        const date = okDate(b.date)
+        if (!Number.isInteger(id)) return send(res, 400, { error: 'id tidak valid.' })
+        if (!['revisi', 'close'].includes(kind)) return send(res, 400, { error: 'Jenis tidak valid.' })
+        if (!Number.isFinite(qty) || qty <= 0) return send(res, 400, { error: 'Qty harus lebih dari 0.' })
+        if (!date) return send(res, 400, { error: 'Tanggal wajib diisi.' })
+
+        const rows = kind === 'revisi'
+          ? await db.query(
+              `update orders o set wh_qty = o.wh_qty - $2, rev_qty = o.rev_qty + $2, rev_date = $3, wh_updated_at = now(), wh_by = $4
+               where o.id = $1 and o.wh_qty >= $2 returning ${OCOLS}`,
+              [id, qty, date, user.username],
+            )
+          : await db.query(
+              `update orders o set wh_qty = o.wh_qty + $2, close_qty = o.close_qty + $2, close_date = $3, wh_updated_at = now(), wh_by = $4
+               where o.id = $1 and $2 <= o.rev_qty - o.close_qty and o.wh_qty + $2 <= o.qty returning ${OCOLS}`,
+              [id, qty, date, user.username],
+            )
+        if (rows.length) {
+          const o = rows[0]
+          await logQ(db, 'wh', user.username, `PO ${o.po_buyer} · SO ${o.so_sap}: ${kind === 'revisi' ? 'Revisi' : 'Close revisi'} ${n(qty)} (${date}) → WH ${n(o.wh_qty)} dari QTY ${n(o.qty)}`)
+          return send(res, 200, { ok: true, order: num(o) })
+        }
+        const [cur] = await db.query(`select ${OCOLS} from orders o where o.id = $1`, [id])
+        if (!cur) return send(res, 404, { error: 'Data tidak ditemukan.' })
+        const sisa = cur.rev_qty - cur.close_qty
+        return send(res, 409, {
+          order: num(cur),
+          error: kind === 'revisi' ? `Qty revisi melebihi qty WH saat ini (${n(cur.wh_qty)}).` : sisa <= 0 ? 'Tidak ada revisi yang menunggu di-close.' : `Qty close melebihi sisa revisi (${n(sisa)}).`,
+        })
       }
 
       case 'updateOrder':   // ubah isi satu PO (PPIC)

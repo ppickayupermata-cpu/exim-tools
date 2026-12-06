@@ -40,6 +40,10 @@ export function ensureDb() {
         )`,
         db`alter table orders add column if not exists wh_by text`,
         db`alter table orders add column if not exists sched date`,
+        db`alter table orders add column if not exists rev_qty integer not null default 0`,
+        db`alter table orders add column if not exists rev_date date`,
+        db`alter table orders add column if not exists close_qty integer not null default 0`,
+        db`alter table orders add column if not exists close_date date`,
         db`create index if not exists orders_month_idx on orders (month, seq)`,
         db`create table if not exists logs (
           id text primary key,
@@ -112,7 +116,7 @@ export function verifyToken(req) {
 export async function loadAll() {
   const db = getSql()
   const [o, l] = await Promise.all([
-    db`select id, po_buyer, buyer, so_sap, qty, month, sheet, wh_qty, wh_updated_at, wh_by, to_char(sched, 'YYYY-MM-DD') as sched from orders order by month, seq, id`,
+    db`select id, po_buyer, buyer, so_sap, qty, month, sheet, wh_qty, wh_updated_at, wh_by, to_char(sched, 'YYYY-MM-DD') as sched, rev_qty, to_char(rev_date, 'YYYY-MM-DD') as rev_date, close_qty, to_char(close_date, 'YYYY-MM-DD') as close_date from orders order by month, seq, id`,
     db`select id, at, type, actor, detail from logs order by at desc limit 500`,
   ])
   return {

@@ -513,3 +513,30 @@ tr.row-late { background: #fdf1f0; box-shadow: inset 3px 0 0 var(--danger); }
 .mdet-main { display: grid; gap: 2px; min-width: 0; }
 .mdet-qty { text-align: right; }
 @media (max-width: 640px) { .mdet-row { grid-template-columns: 1fr auto; } .mdet-row .urg { grid-column: 1 / -1; justify-self: start; } }
+.mdet { display: grid; gap: 14px; margin-top: 14px; max-height: 520px; overflow: auto; padding-right: 4px; }
+.mdet-row { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+.mdet-qty, .mdet-pct { display: grid; gap: 1px; text-align: right; line-height: 1.25; }
+.mdet-qty small, .mdet-pct small { font-size: 0.68rem; }
+.mdet-pct { min-width: 54px; padding-left: 12px; border-left: 1px solid #e3e6e9; }
+.mdet-pct strong { font-size: 1.05rem; }
+.po-bar { grid-column: 1 / -1; height: 8px; border-radius: 99px; background: #eceef0; overflow: hidden; --c: var(--accent); }
+.po-bar span { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 18%, transparent), color-mix(in srgb, var(--c) 70%, transparent)); }
+.t-late .po-bar { --c: var(--danger); }
+.t-yellow .po-bar { --c: #f2b01e; }
+.t-green .po-bar { --c: #2e9e4f; }
+.t-done .po-bar { --c: var(--ok); }
+.t-none .po-bar { --c: #8a949e; }
+@media (max-width: 640px) { .mdet-row { grid-template-columns: 1fr auto auto; } .mdet-row .urg { grid-column: 1 / -1; justify-self: start; } }
+
+/* ---------- Revisi & Close ---------- */
+.rev-cell { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 112px; }
+.rev-val { display: grid; gap: 1px; line-height: 1.25; }
+.rev-val small { font-size: 0.72rem; white-space: nowrap; }
+.rev-open { color: #8a5300; font-weight: 600; }
+.rev-add { width: 30px; height: 30px; border: 1px solid #9aa5b1; border-radius: var(--r-sm); flex: none; }
+.rev-add:disabled { opacity: 0.35; cursor: not-allowed; }
+.modal-body input[type="number"] { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid #9aa5b1; border-radius: var(--r-sm); font: inherit; }
+.modal-body input[type="date"] { width: 100%; }
+.mdet-rev { display: flex; gap: 6px; flex-wrap: wrap; grid-column: 1 / -1; font-size: 0.78rem; }
+.mdet-rev span { padding: 2px 8px; border-radius: var(--r-sm); background: #fff1c2; color: #7a5600; }
+.mdet-rev span.done { background: #dff3e4; color: #1b6b32; }

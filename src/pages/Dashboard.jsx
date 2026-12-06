@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { AlarmClock, Boxes, CheckCircle2, ClipboardCheck, PackageCheck, Sigma, Upload as UploadIcon } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
-import { Empty, Modal, MonthNav, ProgressBar, Skeleton } from '../components/ui.jsx'
+import { Empty, MonthNav, ProgressBar, Skeleton } from '../components/ui.jsx'
 import { dayDiff, fmtDate, isLate, monthLabel, num, pct, statusOf, timeAgo, todayISO } from '../lib/format.js'
 
 function Stat({ icon: Icon, label, value, note, i }) {
@@ -59,12 +59,12 @@ function buildMonths(orders, today) {
     m.items.sort(byUrgency)
     const top = m.items[0]
     const open = m.items.filter((x) => x.u.rank < 6)
-    return { ...m, u: top.u, open: open.length, nearest: open.find((x) => x.o.sched)?.o.sched || '' }
+    return { ...m, u: top.u, revOpen: m.items.reduce((t, x) => t + Math.max(0, x.o.rev_qty - x.o.close_qty), 0), open: open.length, nearest: open.find((x) => x.o.sched)?.o.sched || '' }
   })
   return list.sort((a, b) => a.u.rank - b.u.rank || (a.nearest || '9').localeCompare(b.nearest || '9') || b.month.localeCompare(a.month))
 }
 
-function MonthDetail({ m, onClose }) {
+function MonthDetail({ m }) {
   const groups = useMemo(() => {
     const g = new Map()
     for (const it of m.items) {
@@ -78,10 +78,10 @@ function MonthDetail({ m, onClose }) {
     return [...g.values()].sort((a, b) => a.items[0].u.rank - b.items[0].u.rank || a.buyer.localeCompare(b.buyer))
   }, [m])
   return (
-    <Modal title={`Rincian ${monthLabel(m.month)}`} onClose={onClose} tone="wide">
-      <div className="modal-body">
+    <div className="mdet">
         <p className="muted tnum">
           {num(m.items.length)} PO · diterima {num(m.wh)} / {num(m.qty)} ({pct(m.wh, m.qty)}%) · {num(m.open)} belum penuh
+          {m.revOpen > 0 && <> · revisi menunggu close {num(m.revOpen)}</>}
         </p>
         {groups.map((g) => (
           <section key={g.buyer} className="mdet-group">
@@ -101,28 +101,43 @@ function MonthDetail({ m, onClose }) {
                     <span className="muted tnum">{o.sched ? `Schedule ABE ${fmtDate(o.sched)}` : 'Schedule ABE -'}</span>
                   </div>
                   <div className="mdet-qty tnum">
-                    {num(Math.min(o.wh_qty, o.qty))} / {num(o.qty)}
-                    <small className="muted"> {pct(o.wh_qty, o.qty)}%</small>
+                    <small className="muted">Qty WH / Total</small>
+                    <strong>{num(Math.min(o.wh_qty, o.qty))}</strong> / {num(o.qty)}
+                  </div>
+                  <div className="mdet-pct tnum">
+                    <small className="muted">Progres</small>
+                    <strong>{pct(o.wh_qty, o.qty)}%</strong>
                   </div>
                   <span className={`urg ${u.tone}`}>{u.label}</span>
+                  {o.rev_qty > 0 && (
+                    <div className="mdet-rev tnum">
+                      <span>
+                        Revisi {num(o.rev_qty)}
+                        {o.rev_date ? ` · ${fmtDate(o.rev_date)}` : ''}
+                      </span>
+                      {o.close_qty > 0 && (
+                        <span className="done">
+                          Close {num(o.close_qty)}
+                          {o.close_date ? ` · ${fmtDate(o.close_date)}` : ''}
+                        </span>
+                      )}
+                      {o.rev_qty - o.close_qty > 0 && <span>Sisa revisi {num(o.rev_qty - o.close_qty)}</span>}
+                    </div>
+                  )}
+                  <div className="po-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, pct(o.wh_qty, o.qty))}>
+                    <span style={{ width: `${Math.min(100, pct(o.wh_qty, o.qty))}%` }} />
+                  </div>
                 </li>
               ))}
             </ul>
           </section>
         ))}
-      </div>
-      <div className="modal-actions">
-        <button className="btn primary" onClick={onClose}>
-          Tutup
-        </button>
-      </div>
-    </Modal>
+    </div>
   )
 }
 
 export default function Dashboard() {
   const { orders, months, month, loading, role } = useApp()
-  const [detail, setDetail] = useState(null) // bulan (YYYY-MM) yang rinciannya dibuka
 
   const s = useMemo(() => {
     const list = orders.filter((o) => o.month === month)
@@ -142,7 +157,7 @@ export default function Dashboard() {
   }, [orders, month])
 
   const monthRows = useMemo(() => buildMonths(orders, todayISO()), [orders])
-  const opened = monthRows.find((m) => m.month === detail)
+  const cur = monthRows.find((m) => m.month === month)
 
   const head = (
     <div className="page-head">
@@ -196,35 +211,24 @@ export default function Dashboard() {
 
       <section className="split">
         <div className="card rise" style={{ '--i': 4 }}>
-          <h2>Progres per bulan</h2>
+          <h2>Progres {monthLabel(month)}</h2>
           {loading ? (
             <div className="stack">
               {Array.from({ length: 5 }, (_, i) => <Skeleton key={i} h={34} />)}
             </div>
-          ) : monthRows.length ? (
-            <ul className="bars months">
-              {monthRows.map((m) => (
-                <li key={m.month}>
-                  <button type="button" className={`month-row t-${m.u.tone}`} onClick={() => setDetail(m.month)} aria-label={`Lihat rincian ${monthLabel(m.month)}`}>
-                    <div className="bars-top">
-                      <strong>{monthLabel(m.month)}</strong>
-                      <span className="tnum">
-                        <strong>{pct(m.wh, m.qty)}%</strong> <span className="muted">· {num(m.wh)} / {num(m.qty)}</span>
-                      </span>
-                    </div>
-                    <ProgressBar value={m.wh} max={m.qty} tone={BAR_TONE[m.u.tone] || ''} />
-                    <div className="month-sub">
-                      <span className={`urg ${m.u.tone}`}>{m.u.rank === 6 ? 'Semua PO selesai' : m.u.label}</span>
-                      <span className="muted tnum">
-                        {m.open ? `${num(m.open)} PO belum penuh${m.nearest ? ` · jadwal ${fmtDate(m.nearest)}` : ''}` : `${num(m.items.length)} PO`}
-                      </span>
-                    </div>
-                  </button>
-                </li>
-              ))}
-            </ul>
+          ) : cur ? (
+            <>
+              <div className="bars-top">
+                <span className={`urg ${cur.u.tone}`}>{cur.u.rank === 6 ? 'Semua PO selesai' : cur.u.label}</span>
+                <span className="tnum">
+                  <strong>{pct(cur.wh, cur.qty)}%</strong> <span className="muted">· {num(cur.wh)} / {num(cur.qty)}</span>
+                </span>
+              </div>
+              <ProgressBar value={cur.wh} max={cur.qty} tone={BAR_TONE[cur.u.tone] || ''} />
+              <MonthDetail m={cur} />
+            </>
           ) : (
-            <p className="muted">Belum ada data PO.</p>
+            <p className="muted">Belum ada data PO di {monthLabel(month)}.</p>
           )}
         </div>
 
@@ -266,7 +270,6 @@ export default function Dashboard() {
           )}
         </div>
       </section>
-      {opened && <MonthDetail m={opened} onClose={() => setDetail(null)} />}
     </>
   )
 }
