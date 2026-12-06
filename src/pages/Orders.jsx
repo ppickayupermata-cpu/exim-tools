@@ -60,6 +60,7 @@ export default function Orders() {
   )
   const totalQty = orders.reduce((s, o) => s + o.qty, 0)
   const totalWh = orders.reduce((s, o) => s + Math.min(o.wh_qty, o.qty), 0)
+  const totalSisa = orders.reduce((s, o) => s + Math.max(0, o.qty - o.wh_qty), 0)
   const totalRev = orders.reduce((s, o) => s + o.rev_qty, 0)
   const totalCloseRev = orders.reduce((s, o) => s + o.close_qty, 0)
   const isClose = (o) => o.qty > 0 && o.wh_qty === o.qty
@@ -77,7 +78,7 @@ export default function Orders() {
               className="btn ghost"
               onClick={() =>
                 exportOrdersXlsx(
-                  orders.map((o) => ({ po: o.po_buyer, buyer: o.buyer, so: o.so_sap, month: o.month, qty: o.qty, wh: o.wh_qty, sched: o.sched, rev: o.rev_qty, revDate: o.rev_date, close: o.close_qty, closeDate: o.close_date })),
+                  orders.map((o) => ({ po: o.po_buyer, buyer: o.buyer, so: o.so_sap, month: o.month, qty: o.qty, wh: o.wh_qty, sisa: Math.max(0, o.qty - o.wh_qty), sched: o.sched, rev: o.rev_qty, revDate: o.rev_date, close: o.close_qty, closeDate: o.close_date })),
                   `data-po-${global ? 'pencarian' : month}.xlsx`,
                 )
               }
@@ -145,6 +146,7 @@ export default function Orders() {
                   {global && <th>Bulan</th>}
                   <th className="r">QTY</th>
                   <th className="r">WH</th>
+                  <th className="r">Sisa</th>
                   <th>SCHEDULE ABE</th>
                   <th>Status</th>
                   <th>Revisi</th>
@@ -161,6 +163,7 @@ export default function Orders() {
                     {global && <td>{monthLabel(o.month)}</td>}
                     <td className="r tnum">{num(o.qty)}</td>
                     <td className="r tnum">{o.wh_qty ? num(o.wh_qty) : <span className="muted">-</span>}</td>
+                    <td className={`r tnum sisa ${o.qty - o.wh_qty > 0 ? 'open' : 'done'}`}>{num(Math.max(0, o.qty - o.wh_qty))}</td>
                     <td className={`sched ${isLate(o, today) ? 'late' : ''}`}>{o.sched ? fmtDate(o.sched) : <span className="muted">-</span>}</td>
                     <td>
                       <StatusCell order={o} />
@@ -179,6 +182,7 @@ export default function Orders() {
                   <td colSpan={global ? 5 : 4}>Total {num(orders.length)} PO</td>
                   <td className="r tnum">{num(totalQty)}</td>
                   <td className="r tnum">{num(totalWh)}</td>
+                  <td className="r tnum">{num(totalSisa)}</td>
                   <td />
                   <td />
                   <td className="tnum">{num(totalRev)}</td>
