@@ -45,6 +45,14 @@ export function ensureDb() {
         db`alter table orders add column if not exists close_qty integer not null default 0`,
         db`alter table orders add column if not exists close_date date`,
         db`create index if not exists orders_month_idx on orders (month, seq)`,
+        db`create table if not exists broken_glass (
+          order_id bigint primary key references orders(id) on delete cascade,
+          qty integer not null check (qty > 0),
+          date date,
+          note text not null default '',
+          updated_by text,
+          updated_at timestamptz not null default now()
+        )`,
         db`create table if not exists logs (
           id text primary key,
           at timestamptz not null default now(),
@@ -113,14 +121,29 @@ export function verifyToken(req) {
 }
 
 // ---------- baca semua data ----------
-export async function loadAll() {
+// Data kaca pecah hanya dikirim untuk role dengan hak `broken` (Exim); role lain tidak menerimanya sama sekali.
+export async function loadAll(role) {
   const db = getSql()
-  const [o, l] = await Promise.all([
+  const seeBroken = !!role?.broken
+  const [o, l, br] = await Promise.all([
     db`select id, po_buyer, buyer, so_sap, qty, month, sheet, wh_qty, wh_updated_at, wh_by, to_char(sched, 'YYYY-MM-DD') as sched, rev_qty, to_char(rev_date, 'YYYY-MM-DD') as rev_date, close_qty, to_char(close_date, 'YYYY-MM-DD') as close_date from orders order by month, seq, id`,
-    db`select id, at, type, actor, detail from logs order by at desc limit 500`,
+    seeBroken
+      ? db`select id, at, type, actor, detail from logs order by at desc limit 500`
+      : db`select id, at, type, actor, detail from logs where type <> 'broken' order by at desc limit 500`,
+    seeBroken ? db`select order_id, qty, to_char(date, 'YYYY-MM-DD') as date, note from broken_glass` : Promise.resolve([]),
   ])
+  const bmap = new Map(br.map((x) => [Number(x.order_id), x]))
   return {
-    orders: o.map((x) => ({ ...x, id: Number(x.id) })),
+    orders: o.map((x) => {
+      const r = { ...x, id: Number(x.id) }
+      if (seeBroken) {
+        const b = bmap.get(r.id)
+        r.broken_qty = b ? b.qty : 0
+        r.broken_date = b ? b.date : null
+        r.broken_note = b ? b.note : ''
+      }
+      return r
+    }),
     logs: l.map((x) => ({ id: x.id, at: x.at, type: x.type, by: x.actor, detail: x.detail })),
   }
 }

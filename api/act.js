@@ -124,6 +124,32 @@ export default async function handler(req, res) {
         })
       }
 
+      case 'setBroken': { // Exim: data kaca pecah per PO (qty 0 = hapus data)
+        if (!role.broken) return forbid()
+        const id = Number(b.id)
+        const qty = Math.round(Number(b.qty))
+        const date = okDate(b.date)
+        const note = clip(b.note, 200).trim()
+        if (!Number.isInteger(id)) return send(res, 400, { error: 'id tidak valid.' })
+        if (!Number.isFinite(qty) || qty < 0) return send(res, 400, { error: 'Qty harus 0 atau lebih.' })
+        if (qty > 0 && !date) return send(res, 400, { error: 'Tanggal wajib diisi.' })
+        const [o] = await db.query('select id, po_buyer, so_sap, qty from orders where id = $1', [id])
+        if (!o) return send(res, 404, { error: 'Data tidak ditemukan.' })
+        if (qty > o.qty) return send(res, 400, { error: `Qty kaca pecah melebihi QTY PO (${n(o.qty)}).` })
+        if (qty === 0) {
+          await db.query('delete from broken_glass where order_id = $1', [id])
+          await logQ(db, 'broken', user.username, `PO ${o.po_buyer} · SO ${o.so_sap}: data kaca pecah dihapus`)
+          return send(res, 200, { ok: true, order: { id, broken_qty: 0, broken_date: null, broken_note: '' } })
+        }
+        await db.query(
+          `insert into broken_glass (order_id, qty, date, note, updated_by) values ($1,$2,$3,$4,$5)
+           on conflict (order_id) do update set qty = $2, date = $3, note = $4, updated_by = $5, updated_at = now()`,
+          [id, qty, date, note, user.username],
+        )
+        await logQ(db, 'broken', user.username, `PO ${o.po_buyer} · SO ${o.so_sap}: kaca pecah ${n(qty)} (${date})${note ? ` · ${note}` : ''}`)
+        return send(res, 200, { ok: true, order: { id, broken_qty: qty, broken_date: date, broken_note: note } })
+      }
+
       case 'updateOrder':   // ubah isi satu PO (PPIC)
       case 'addOrder': {    // tambah satu PO manual (PPIC)
         if (!role.edit) return forbid()

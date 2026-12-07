@@ -11,6 +11,7 @@ export function exportOrdersXlsx(list, fileName) {
     QTY: o.qty,
     ...(o.wh !== undefined ? { WH: o.wh, SISA: o.sisa } : {}),
     'SCHEDULE ABE': o.sched || '',
+    ...(o.pecah !== undefined ? { 'KACA PECAH': o.pecah, 'TGL PECAH': o.pecahDate, 'KET PECAH': o.pecahNote } : {}),
     ...(o.rev !== undefined ? { REVISI: o.rev, 'TGL REVISI': o.revDate || '', CLOSE: o.close, 'TGL CLOSE': o.closeDate || '' } : {}),
   }))
   const ws = XLSX.utils.json_to_sheet(data)

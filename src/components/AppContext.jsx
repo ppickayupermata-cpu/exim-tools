@@ -103,6 +103,14 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
     if (r.data?.order) patchOrder(r.data.order)
     return { error: r.error }
   }
+  const setBroken = async (id, qty, date, note) => {
+    const r = await act('setBroken', { id, qty, date, note })
+    if (r.ok) {
+      patchOrder(r.data.order)
+      return { ok: true }
+    }
+    return { error: r.error }
+  }
   const importRows = async (rows, fileName) => {
     const r = await act('importRows', { rows, fileName })
     if (r.ok) await refresh()
@@ -165,7 +173,7 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
     orders: data.orders, logs: data.logs, loading, error, clearError: () => setError(''), refresh,
     months, month: effectiveMonth, setMonth,
     toasts, toast,
-    setWh, setRevision, importRows, updateOrder, addOrder, removeOrders, removeMonth, removeLogs,
+    setWh, setRevision, setBroken, importRows, updateOrder, addOrder, removeOrders, removeMonth, removeLogs,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

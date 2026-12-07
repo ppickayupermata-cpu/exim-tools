@@ -551,3 +551,5 @@ tr.row-late { background: #fdf1f0; box-shadow: inset 3px 0 0 var(--danger); }
 
 .sisa.open { font-weight: 700; color: #8a5300; }
 .sisa.done { color: var(--muted); }
+
+.broken-note { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

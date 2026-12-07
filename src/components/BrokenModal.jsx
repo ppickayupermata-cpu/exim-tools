@@ -1,0 +1,58 @@
+import { useState } from 'react'
+import { useApp } from './AppContext.jsx'
+import { Modal } from './ui.jsx'
+import { num, todayISO } from '../lib/format.js'
+
+// Form data kaca pecah per PO. Khusus Exim. Qty 0 = hapus data.
+export default function BrokenModal({ order: o, onClose }) {
+  const { setBroken, toast } = useApp()
+  const [qty, setQty] = useState(o.broken_qty ? String(o.broken_qty) : '')
+  const [date, setDate] = useState(o.broken_date || todayISO())
+  const [note, setNote] = useState(o.broken_note || '')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const submit = async () => {
+    const n = qty.trim() === '' ? NaN : Number(qty)
+    if (!Number.isInteger(n) || n < 0) return setErr('Isi qty dengan angka bulat (0 untuk menghapus data).')
+    if (n > o.qty) return setErr(`Qty kaca pecah melebihi QTY PO (${num(o.qty)}).`)
+    if (n > 0 && !date) return setErr('Pilih tanggal.')
+    setBusy(true)
+    const r = await setBroken(o.id, n, date, note.trim())
+    setBusy(false)
+    if (r.error) return setErr(r.error)
+    toast(n === 0 ? 'Data kaca pecah dihapus' : `Kaca pecah ${num(n)} tersimpan`)
+    onClose()
+  }
+
+  return (
+    <Modal title="Data Kaca Pecah" onClose={onClose}>
+      <div className="modal-body">
+        <p className="muted tnum">
+          PO <b>{o.po_buyer}</b> · SO {o.so_sap} · QTY {num(o.qty)}
+        </p>
+        <div className="field">
+          <label htmlFor="br-qty">Qty kaca pecah</label>
+          <input id="br-qty" type="number" inputMode="numeric" min="0" max={o.qty} value={qty} onChange={(e) => { setQty(e.target.value); setErr('') }} placeholder="0" autoFocus />
+        </div>
+        <div className="field">
+          <label htmlFor="br-date">Tanggal</label>
+          <input id="br-date" type="date" value={date} onChange={(e) => { setDate(e.target.value); setErr('') }} />
+        </div>
+        <div className="field">
+          <label htmlFor="br-note">Keterangan (opsional)</label>
+          <input id="br-note" type="text" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder="mis. pecah saat pengiriman" />
+        </div>
+        {err && <p className="field-error" role="alert">{err}</p>}
+      </div>
+      <div className="modal-actions">
+        <button className="btn ghost" onClick={onClose} disabled={busy}>
+          Batal
+        </button>
+        <button className="btn primary" onClick={submit} disabled={busy}>
+          {busy ? 'Menyimpan…' : 'Simpan'}
+        </button>
+      </div>
+    </Modal>
+  )
+}
