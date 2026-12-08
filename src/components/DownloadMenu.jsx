@@ -23,7 +23,6 @@ export default function DownloadMenu() {
 
   const toRow = (o) => ({
     po: o.po_buyer, buyer: o.buyer, so: o.so_sap, month: o.month, qty: o.qty, wh: o.wh_qty, sisa: Math.max(0, o.qty - o.wh_qty), sched: o.sched,
-    rev: o.rev_qty, revDate: o.rev_date, close: o.close_qty, closeDate: o.close_date,
     pecah: o.broken_qty || 0, pecahDate: o.broken_date || '', pecahNote: o.broken_note || '',
   })
   const run = (fn) => {

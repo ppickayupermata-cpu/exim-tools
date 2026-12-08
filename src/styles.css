@@ -567,7 +567,7 @@ tr.row-late { background: #fdf1f0; box-shadow: inset 3px 0 0 var(--danger); }
 @media (max-width: 640px) { .dl-menu { width: 100%; } .dl-menu > .btn { width: 100%; justify-content: center; } .dl-pop { left: 0; right: 0; width: auto; } }
 
 /* ---------- Info Kaca ---------- */
-.info-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.info-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 .info-sum .card { display: grid; gap: 4px; margin: 0; padding: 14px 16px; }
 .info-sum strong { font-size: 1.5rem; }
 .info-sum .card.warn { border-left: 4px solid #f2b01e; }

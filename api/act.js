@@ -6,7 +6,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const ids = (a) => JSON.stringify((Array.isArray(a) ? a : []).slice(0, 5000).map(String))
 const n = (v) => Number(v).toLocaleString('id-ID')
 const okDate = (v) => (typeof v === 'string' && DATE_RE.test(v) && !Number.isNaN(Date.parse(v)) ? v : null)
-const OCOLS = "o.id, o.po_buyer, o.buyer, o.so_sap, o.qty, o.month, o.sheet, o.wh_qty, o.wh_updated_at, o.wh_by, to_char(o.sched, 'YYYY-MM-DD') as sched, o.rev_qty, to_char(o.rev_date, 'YYYY-MM-DD') as rev_date, o.close_qty, to_char(o.close_date, 'YYYY-MM-DD') as close_date"
+const OCOLS = "o.id, o.po_buyer, o.buyer, o.so_sap, o.qty, o.month, o.sheet, o.wh_qty, o.wh_updated_at, o.wh_by, to_char(o.sched, 'YYYY-MM-DD') as sched"
 const num = (o) => ({ ...o, id: Number(o.id) })
 
 // Semua perubahan data lewat sini; hak akses dicek di server berdasarkan token login.
@@ -89,48 +89,7 @@ export default async function handler(req, res) {
         return send(res, 409, { error: 'Qty WH melebihi QTY.', code: 'OVER', order: num(cur), attempted: mode === 'add' ? cur.wh_qty + value : value })
       }
 
-      case 'setRevision': { // Warehouse: revisi (WH berkurang) atau close revisi (WH bertambah kembali)
-        if (!role.wh) return forbid()
-        const id = Number(b.id)
-        const kind = b.kind
-        const qty = Math.round(Number(b.qty))
-        const date = okDate(b.date)
-        if (!Number.isInteger(id)) return send(res, 400, { error: 'id tidak valid.' })
-        if (!['revisi', 'close'].includes(kind)) return send(res, 400, { error: 'Jenis tidak valid.' })
-        if (!Number.isFinite(qty) || qty <= 0) return send(res, 400, { error: 'Qty harus lebih dari 0.' })
-        if (!date) return send(res, 400, { error: 'Tanggal wajib diisi.' })
-
-        const rows = kind === 'revisi'
-          ? await db.query(
-              `update orders o set wh_qty = o.wh_qty - $2, rev_qty = o.rev_qty + $2, rev_date = $3, wh_updated_at = now(), wh_by = $4
-               where o.id = $1 and o.wh_qty >= $2 returning ${OCOLS}`,
-              [id, qty, date, user.username],
-            )
-          : await db.query(
-              `update orders o set wh_qty = o.wh_qty + $2, close_qty = o.close_qty + $2, close_date = $3, wh_updated_at = now(), wh_by = $4
-               where o.id = $1 and $2 <= o.rev_qty - o.close_qty and o.wh_qty + $2 <= o.qty returning ${OCOLS}`,
-              [id, qty, date, user.username],
-            )
-        if (rows.length) {
-          const o = rows[0]
-          await logQ(db, 'wh', user.username, `PO ${o.po_buyer} · SO ${o.so_sap}: ${kind === 'revisi' ? 'Revisi' : 'Close revisi'} ${n(qty)} (${date}) → WH ${n(o.wh_qty)} dari QTY ${n(o.qty)}`)
-          return send(res, 200, { ok: true, order: num(o) })
-        }
-        const [cur] = await db.query(`select ${OCOLS} from orders o where o.id = $1`, [id])
-        if (!cur) return send(res, 404, { error: 'Data tidak ditemukan.' })
-        const sisa = cur.rev_qty - cur.close_qty
-        return send(res, 409, {
-          order: num(cur),
-          error: kind === 'revisi' ? `Qty revisi melebihi qty WH saat ini (${n(cur.wh_qty)}).` : sisa <= 0 ? 'Tidak ada revisi yang menunggu di-close.' : `Qty close melebihi sisa revisi (${n(sisa)}).`,
-        })
-      }
-
-      case 'getTemplate': { // unduh template upload asli (hanya user yang boleh upload)
-        if (!role.upload) return forbid()
-        return send(res, 200, { ok: true, name: TEMPLATE_NAME, b64: TEMPLATE_B64 })
-      }
-
-      case 'setBroken': { // Warehouse: data kaca pecah per PO. Qty pecah mengurangi qty WH (sisa bertambah). Qty 0 = hapus data.
+      case 'setBroken': { // Warehouse: data revisi (kaca pecah) per PO. Qty revisi mengurangi qty WH (sisa bertambah); saat ditandai teratasi qty WH ditambah kembali. Qty 0 = hapus data.
         if (!role.wh) return forbid()
         const id = Number(b.id)
         const qty = Math.round(Number(b.qty))
@@ -140,13 +99,15 @@ export default async function handler(req, res) {
         if (!Number.isFinite(qty) || qty < 0) return send(res, 400, { error: 'Qty harus 0 atau lebih.' })
         if (qty > 0 && !date) return send(res, 400, { error: 'Tanggal wajib diisi.' })
         const [o] = await db.query(
-          'select o.id, o.po_buyer, o.so_sap, o.qty, o.wh_qty, coalesce(bg.qty, 0) as old_broken from orders o left join broken_glass bg on bg.order_id = o.id where o.id = $1',
+          'select o.id, o.po_buyer, o.so_sap, o.qty, o.wh_qty, coalesce(bg.qty, 0) as old_broken, (bg.resolved_at is not null) as old_resolved from orders o left join broken_glass bg on bg.order_id = o.id where o.id = $1',
           [id],
         )
         if (!o) return send(res, 404, { error: 'Data tidak ditemukan.' })
-        if (qty > o.qty) return send(res, 400, { error: `Qty kaca pecah melebihi QTY PO (${n(o.qty)}).` })
-        const delta = qty - o.old_broken // >0: WH berkurang, <0: WH dikembalikan
-        if (delta > o.wh_qty) return send(res, 400, { error: `Qty kaca pecah melebihi qty WH saat ini (${n(o.wh_qty)}). Input qty WH dulu.` })
+        if (qty > o.qty) return send(res, 400, { error: `Qty revisi melebihi QTY PO (${n(o.qty)}).` })
+        // Pengurangan WH yang sedang berlaku = qty revisi (kalau belum teratasi) atau 0 (sudah teratasi: WH sudah dikembalikan).
+        // Qty berubah -> status teratasi di-reset, jadi revisi baru mengurangi WH penuh.
+        const delta = qty === o.old_broken ? 0 : qty - (o.old_resolved ? 0 : o.old_broken) // >0: WH berkurang, <0: WH dikembalikan
+        if (delta > o.wh_qty) return send(res, 400, { error: `Qty revisi melebihi qty WH saat ini (${n(o.wh_qty)}). Input qty WH dulu.` })
         if (o.wh_qty - delta > o.qty) return send(res, 400, { error: 'Perubahan ini membuat qty WH melebihi QTY PO.' })
 
         // 1) sesuaikan qty WH (dijaga: hanya jika data kaca pecah belum berubah sejak dibaca)
@@ -181,8 +142,8 @@ export default async function handler(req, res) {
         await logQ(
           db, 'broken', user.username,
           qty === 0
-            ? `PO ${o.po_buyer} · SO ${o.so_sap}: data kaca pecah dihapus → WH ${n(w.wh_qty)} dari QTY ${n(w.qty)}`
-            : `PO ${o.po_buyer} · SO ${o.so_sap}: kaca pecah ${n(qty)} (${date})${note ? ` · ${note}` : ''} → WH ${n(o.wh_qty)} → ${n(w.wh_qty)}`,
+            ? `PO ${o.po_buyer} · SO ${o.so_sap}: data revisi dihapus → WH ${n(w.wh_qty)} dari QTY ${n(w.qty)}`
+            : `PO ${o.po_buyer} · SO ${o.so_sap}: revisi ${n(qty)} (${date})${note ? ` · ${note}` : ''} → WH ${n(o.wh_qty)} → ${n(w.wh_qty)}`,
         )
         return send(res, 200, {
           ok: true,
@@ -190,21 +151,53 @@ export default async function handler(req, res) {
         })
       }
 
-      case 'resolveBroken': { // Warehouse: tandai kaca pecah teratasi (done=true) atau batalkan (done=false)
+      case 'resolveBroken': { // Warehouse: revisi teratasi (qty WH ditambah sebesar qty revisi) atau dibatalkan (qty WH dikurangi lagi)
         if (!role.wh) return forbid()
         const id = Number(b.id)
         if (!Number.isInteger(id)) return send(res, 400, { error: 'id tidak valid.' })
         const done = b.done !== false
         const date = okDate(b.date)
-        const rows = await db.query(
-          `update broken_glass set resolved_at = case when $2 then coalesce($3::date, current_date) else null end, updated_by = $4, updated_at = now()
-           where order_id = $1 returning to_char(resolved_at, 'YYYY-MM-DD') as resolved_at`,
-          [id, done, date, user.username],
+        const [o] = await db.query(
+          `select o.id, o.po_buyer, o.so_sap, o.qty, o.wh_qty, bg.qty as bqty, to_char(bg.date, 'YYYY-MM-DD') as bdate, bg.note as bnote, to_char(bg.resolved_at, 'YYYY-MM-DD') as bres
+           from orders o join broken_glass bg on bg.order_id = o.id where o.id = $1`,
+          [id],
         )
-        if (!rows.length) return send(res, 404, { error: 'Belum ada data kaca pecah untuk PO ini.' })
-        const [o] = await db.query('select po_buyer, so_sap from orders where id = $1', [id])
-        await logQ(db, 'broken', user.username, `PO ${o?.po_buyer} · SO ${o?.so_sap}: kaca pecah ${done ? 'ditandai teratasi' : 'teratasi dibatalkan'}`)
-        return send(res, 200, { ok: true, order: { id, broken_resolved: rows[0].resolved_at } })
+        if (!o) return send(res, 404, { error: 'Belum ada data revisi untuk PO ini.' })
+        const already = !!o.bres
+        const full = (w, res2) => ({ ...num(w), broken_qty: o.bqty, broken_date: o.bdate, broken_note: o.bnote, broken_resolved: res2 })
+        if (done === already) { // tidak ada perubahan
+          const [cur] = await db.query(`select ${OCOLS} from orders o where o.id = $1`, [id])
+          return send(res, 200, { ok: true, order: full(cur, o.bres) })
+        }
+        const change = done ? o.bqty : -o.bqty // done: WH bertambah, batal: WH berkurang
+        if (done && o.wh_qty + o.bqty > o.qty) return send(res, 400, { error: `Qty WH ${n(o.wh_qty)} + revisi ${n(o.bqty)} melebihi QTY PO (${n(o.qty)}). Koreksi qty WH dulu.` })
+        if (!done && o.wh_qty < o.bqty) return send(res, 400, { error: `Qty WH (${n(o.wh_qty)}) lebih kecil dari qty revisi (${n(o.bqty)}); teratasi tidak bisa dibatalkan.` })
+        const upd = await db.query(
+          `update orders o set wh_qty = o.wh_qty + $2, wh_updated_at = now(), wh_by = $3
+           where o.id = $1 and o.wh_qty + $2 between 0 and o.qty
+             and (select (bg.resolved_at is not null) from broken_glass bg where bg.order_id = o.id) = $4
+           returning ${OCOLS}`,
+          [id, change, user.username, already],
+        )
+        if (!upd.length) return send(res, 409, { error: 'Data berubah oleh pengguna lain. Muat ulang lalu coba lagi.' })
+        let resolved = null
+        try {
+          const rows = await db.query(
+            `update broken_glass set resolved_at = case when $2 then coalesce($3::date, current_date) else null end, updated_by = $4, updated_at = now()
+             where order_id = $1 returning to_char(resolved_at, 'YYYY-MM-DD') as resolved_at`,
+            [id, done, date, user.username],
+          )
+          resolved = rows[0]?.resolved_at || null
+        } catch (e) {
+          await db.query('update orders set wh_qty = wh_qty - $2 where id = $1', [id, change]) // batalkan penyesuaian WH
+          throw e
+        }
+        const w = upd[0]
+        await logQ(
+          db, 'broken', user.username,
+          `PO ${o.po_buyer} · SO ${o.so_sap}: revisi ${n(o.bqty)} ${done ? 'ditandai teratasi' : 'teratasi dibatalkan'} → WH ${n(o.wh_qty)} → ${n(w.wh_qty)}`,
+        )
+        return send(res, 200, { ok: true, order: full(w, resolved) })
       }
 
       case 'updateOrder':   // ubah isi satu PO (PPIC)

@@ -1,28 +1,25 @@
 import { useMemo, useState } from 'react'
-import { CheckCheck, RotateCcw, Search, SearchX } from 'lucide-react'
+import { Search, SearchX } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
 import BrokenCell from '../components/BrokenCell.jsx'
 import BrokenModal from '../components/BrokenModal.jsx'
-import RevisionModal from '../components/RevisionModal.jsx'
 import { Empty, Hint, MonthNav, NoAccess, SkeletonRows } from '../components/ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
-import { fmtDate, monthLabel, num } from '../lib/format.js'
+import { monthLabel, num } from '../lib/format.js'
 
 const FILTERS = [
   { id: '', label: 'Semua PO' },
   { id: 'wh', label: 'Sudah ada WH' },
   { id: 'rev', label: 'Ada revisi' },
-  { id: 'open', label: 'Menunggu close' },
+  { id: 'open', label: 'Belum teratasi' },
 ]
-const sisaRev = (o) => Math.max(0, o.rev_qty - o.close_qty)
 
-// Tabel khusus Warehouse untuk input Revisi (qty WH berkurang), Close revisi (qty WH bertambah kembali), dan Kaca Pecah (qty WH berkurang).
+// Tabel khusus Warehouse untuk input Revisi (kaca yang pecah): qty WH berkurang, sisa PO bertambah.
 export default function RevisiWH() {
   const { orders: all, months, month, loading, role } = useApp()
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState('')
-  const [target, setTarget] = useState(null) // { order, kind }
-  const [brokenOrder, setBrokenOrder] = useState(null)
+  const [target, setTarget] = useState(null)
   const dq = useDebounced(q, 150).trim().toLowerCase()
 
   const rows = useMemo(
@@ -30,14 +27,13 @@ export default function RevisiWH() {
       all.filter((o) => {
         if (o.month !== month) return false
         if (filter === 'wh' && !(o.wh_qty > 0)) return false
-        if (filter === 'rev' && !(o.rev_qty > 0)) return false
-        if (filter === 'open' && sisaRev(o) <= 0) return false
+        if (filter === 'rev' && !(o.broken_qty > 0)) return false
+        if (filter === 'open' && !(o.broken_qty > 0 && !o.broken_resolved)) return false
         if (!dq) return true
         return [o.po_buyer, o.buyer, o.so_sap].some((v) => String(v).toLowerCase().includes(dq))
       }),
     [all, month, filter, dq],
   )
-  const totalOpen = rows.reduce((s, o) => s + sisaRev(o), 0)
 
   if (!role.wh) return <NoAccess />
 
@@ -45,8 +41,8 @@ export default function RevisiWH() {
     <>
       <div className="page-head">
         <div>
-          <h1>Revisi &amp; Kaca Pecah</h1>
-          <Hint>Revisi = barang dikembalikan untuk diperbaiki, qty WH berkurang. Close = barang selesai direvisi, qty WH bertambah lagi. Kaca pecah = qty WH berkurang dan sisa PO bertambah. Isi qty dan tanggal pada form yang muncul.</Hint>
+          <h1>Revisi</h1>
+          <Hint>Revisi = kaca yang pecah. Saat revisi diisi, qty WH berkurang (sisa PO bertambah). Klik centang jika sudah teratasi: qty WH bertambah kembali sebesar qty revisi.</Hint>
           <p className="muted">{monthLabel(month)}</p>
         </div>
         <div className="head-actions">
@@ -93,83 +89,39 @@ export default function RevisiWH() {
                   <th>NO. SO SAP</th>
                   <th className="r">QTY</th>
                   <th className="r">WH</th>
-                  <th>Revisi<small className="th-sub">qty · tanggal</small></th>
-                  <th>Close<small className="th-sub">qty · tanggal</small></th>
-                  <th className="r">Status revisi</th>
-                  <th>Kaca Pecah<small className="th-sub">qty · tanggal · status</small></th>
-                  <th>Input Revisi / Close</th>
+                  <th className="r">Sisa</th>
+                  <th>Revisi<small className="th-sub">qty · tanggal · status</small></th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((o) => {
-                  const sisa = sisaRev(o)
-                  return (
-                    <tr key={o.id}>
-                      <td className="tnum">{o.po_buyer}</td>
-                      <td>{o.buyer || '-'}</td>
-                      <td className="tnum">{o.so_sap}</td>
-                      <td className="r tnum">{num(o.qty)}</td>
-                      <td className="r tnum">{o.wh_qty ? num(o.wh_qty) : <span className="muted">-</span>}</td>
-                      <td>
-                        <div className="rev-val tnum">
-                          {o.rev_qty > 0 ? (
-                            <>
-                              <strong>{num(o.rev_qty)}</strong>
-                              {o.rev_date && <small className="muted">{fmtDate(o.rev_date)}</small>}
-                            </>
-                          ) : (
-                            <span className="muted">-</span>
-                          )}
-                        </div>
-                      </td>
-                      <td>
-                        <div className="rev-val tnum">
-                          {o.close_qty > 0 ? (
-                            <>
-                              <strong>{num(o.close_qty)}</strong>
-                              {o.close_date && <small className="muted">{fmtDate(o.close_date)}</small>}
-                            </>
-                          ) : (
-                            <span className="muted">-</span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="r">
-                        {sisa > 0 ? <span className="urg yellow tnum">Sisa {num(sisa)}</span> : o.rev_qty > 0 ? <span className="urg done">Tuntas</span> : <span className="muted">-</span>}
-                      </td>
-                      <td>
-                        <BrokenCell order={o} onEdit={setBrokenOrder} />
-                      </td>
-                      <td>
-                        <div className="rev-actions">
-                          <button type="button" className="btn ghost" disabled={o.wh_qty <= 0} onClick={() => setTarget({ order: o, kind: 'revisi' })} title={o.wh_qty <= 0 ? 'Qty WH masih 0' : 'Input barang revisi'}>
-                            <RotateCcw size={15} aria-hidden="true" /> Input Revisi
-                          </button>
-                          <button type="button" className="btn primary" disabled={sisa <= 0} onClick={() => setTarget({ order: o, kind: 'close' })} title={sisa <= 0 ? 'Tidak ada revisi yang menunggu close' : 'Input revisi selesai'}>
-                            <CheckCheck size={15} aria-hidden="true" /> Input Close
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
+                {rows.map((o) => (
+                  <tr key={o.id}>
+                    <td className="tnum">{o.po_buyer}</td>
+                    <td>{o.buyer || '-'}</td>
+                    <td className="tnum">{o.so_sap}</td>
+                    <td className="r tnum">{num(o.qty)}</td>
+                    <td className="r tnum">{o.wh_qty ? num(o.wh_qty) : <span className="muted">-</span>}</td>
+                    <td className="r tnum">{num(Math.max(0, o.qty - o.wh_qty))}</td>
+                    <td>
+                      <BrokenCell order={o} onEdit={setTarget} />
+                    </td>
+                  </tr>
+                ))}
               </tbody>
               <tfoot>
                 <tr>
-                  <td colSpan={5}>Total {num(rows.length)} PO</td>
-                  <td className="tnum">{num(rows.reduce((s, o) => s + o.rev_qty, 0))}</td>
-                  <td className="tnum">{num(rows.reduce((s, o) => s + o.close_qty, 0))}</td>
-                  <td className="r tnum">{num(totalOpen)}</td>
+                  <td colSpan={3}>Total {num(rows.length)} PO</td>
+                  <td className="r tnum">{num(rows.reduce((s, o) => s + o.qty, 0))}</td>
+                  <td className="r tnum">{num(rows.reduce((s, o) => s + o.wh_qty, 0))}</td>
+                  <td className="r tnum">{num(rows.reduce((s, o) => s + Math.max(0, o.qty - o.wh_qty), 0))}</td>
                   <td className="tnum">{num(rows.reduce((s, o) => s + (o.broken_qty || 0), 0))}</td>
-                  <td />
                 </tr>
               </tfoot>
             </table>
           </div>
         </div>
       )}
-      {target && <RevisionModal target={target} onClose={() => setTarget(null)} />}
-      {brokenOrder && <BrokenModal order={brokenOrder} onClose={() => setBrokenOrder(null)} />}
+      {target && <BrokenModal order={target} onClose={() => setTarget(null)} />}
     </>
   )
 }

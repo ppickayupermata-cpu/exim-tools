@@ -17,27 +17,6 @@ const FILTERS = [
 ]
 
 
-// Sel kolom Revisi / Close (hanya tampil; input dilakukan Warehouse di menu Input WH).
-function RevCell({ order, kind }) {
-  const isRev = kind === 'revisi'
-  const qty = isRev ? order.rev_qty : order.close_qty
-  const date = isRev ? order.rev_date : order.close_date
-  const sisa = order.rev_qty - order.close_qty
-  return (
-    <div className="rev-val tnum">
-      {qty ? (
-        <>
-          <strong>{num(qty)}</strong>
-          {date && <small className="muted">{fmtDate(date)}</small>}
-        </>
-      ) : (
-        <span className="muted">-</span>
-      )}
-      {isRev && sisa > 0 && <small className="rev-open">Sisa {num(sisa)} belum close</small>}
-    </div>
-  )
-}
-
 export default function Orders() {
   const { orders: all, months, month, loading, role } = useApp()
   const [q, setQ] = useState('')
@@ -63,8 +42,6 @@ export default function Orders() {
   const totalWh = orders.reduce((s, o) => s + Math.min(o.wh_qty, o.qty), 0)
   const totalSisa = orders.reduce((s, o) => s + Math.max(0, o.qty - o.wh_qty), 0)
   const totalBroken = orders.reduce((s, o) => s + (o.broken_qty || 0), 0)
-  const totalRev = orders.reduce((s, o) => s + o.rev_qty, 0)
-  const totalCloseRev = orders.reduce((s, o) => s + o.close_qty, 0)
   const isClose = (o) => o.qty > 0 && o.wh_qty === o.qty
 
   return (
@@ -80,7 +57,7 @@ export default function Orders() {
               className="btn ghost"
               onClick={() =>
                 exportOrdersXlsx(
-                  orders.map((o) => ({ po: o.po_buyer, buyer: o.buyer, so: o.so_sap, month: o.month, qty: o.qty, wh: o.wh_qty, sisa: Math.max(0, o.qty - o.wh_qty), sched: o.sched, rev: o.rev_qty, revDate: o.rev_date, close: o.close_qty, closeDate: o.close_date, pecah: o.broken_qty || 0, pecahDate: o.broken_date || '', pecahNote: o.broken_note || '' })),
+                  orders.map((o) => ({ po: o.po_buyer, buyer: o.buyer, so: o.so_sap, month: o.month, qty: o.qty, wh: o.wh_qty, sisa: Math.max(0, o.qty - o.wh_qty), sched: o.sched, pecah: o.broken_qty || 0, pecahDate: o.broken_date || '', pecahNote: o.broken_note || '' })),
                   `data-po-${global ? 'pencarian' : month}.xlsx`,
                 )
               }
@@ -152,8 +129,6 @@ export default function Orders() {
                   <th>SCHEDULE ABE</th>
                   <th>Status</th>
                   <th>Revisi</th>
-                  <th>Close</th>
-                  <th>Kaca Pecah</th>
                 </tr>
               </thead>
               <tbody>
@@ -172,12 +147,6 @@ export default function Orders() {
                       <StatusCell order={o} />
                     </td>
                     <td>
-                      <RevCell order={o} kind="revisi" />
-                    </td>
-                    <td>
-                      <RevCell order={o} kind="close" />
-                    </td>
-                    <td>
                       <BrokenCell order={o} readOnly />
                     </td>
                   </tr>
@@ -191,8 +160,6 @@ export default function Orders() {
                   <td className="r tnum">{num(totalSisa)}</td>
                   <td />
                   <td />
-                  <td className="tnum">{num(totalRev)}</td>
-                  <td className="tnum">{num(totalCloseRev)}</td>
                   <td className="tnum">{num(totalBroken)}</td>
                 </tr>
               </tfoot>

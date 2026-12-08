@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useApp } from '../components/AppContext.jsx'
 import { Empty, Hint, SkeletonRows, useConfirm } from '../components/ui.jsx'
 
-const TYPES = { upload: 'Upload', wh: 'Input WH', edit: 'Edit Data', hapus: 'Hapus' }
+const TYPES = { upload: 'Upload', wh: 'Input WH', edit: 'Edit Data', hapus: 'Hapus', broken: 'Revisi' }
 
 export default function Riwayat() {
   const { logs, loading, role, removeLogs, toast } = useApp()

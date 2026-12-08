@@ -60,7 +60,7 @@ function buildMonths(orders, today) {
     m.items.sort(byUrgency)
     const top = m.items[0]
     const open = m.items.filter((x) => x.u.rank < 6)
-    return { ...m, u: top.u, revOpen: m.items.reduce((t, x) => t + Math.max(0, x.o.rev_qty - x.o.close_qty), 0), open: open.length, nearest: open.find((x) => x.o.sched)?.o.sched || '' }
+    return { ...m, u: top.u, revOpen: m.items.reduce((t, x) => t + (x.o.broken_qty > 0 && !x.o.broken_resolved ? x.o.broken_qty : 0), 0), open: open.length, nearest: open.find((x) => x.o.sched)?.o.sched || '' }
   })
   return list.sort((a, b) => a.u.rank - b.u.rank || (a.nearest || '9').localeCompare(b.nearest || '9') || b.month.localeCompare(a.month))
 }
@@ -82,7 +82,7 @@ function MonthDetail({ m }) {
     <div className="mdet">
         <p className="muted tnum">
           {num(m.items.length)} PO · diterima {num(m.wh)} / {num(m.qty)} ({pct(m.wh, m.qty)}%) · {num(m.open)} belum penuh
-          {m.revOpen > 0 && <> · revisi menunggu close {num(m.revOpen)}</>}
+          {m.revOpen > 0 && <> · revisi belum teratasi {num(m.revOpen)}</>}
         </p>
         {groups.map((g) => (
           <section key={g.buyer} className="mdet-group">
@@ -110,19 +110,13 @@ function MonthDetail({ m }) {
                     <strong>{pct(o.wh_qty, o.qty)}%</strong>
                   </div>
                   <span className={`urg ${u.tone}`}>{u.label}</span>
-                  {o.rev_qty > 0 && (
+                  {o.broken_qty > 0 && (
                     <div className="mdet-rev tnum">
-                      <span>
-                        Revisi {num(o.rev_qty)}
-                        {o.rev_date ? ` · ${fmtDate(o.rev_date)}` : ''}
+                      <span className={o.broken_resolved ? 'done' : ''}>
+                        Revisi {num(o.broken_qty)}
+                        {o.broken_date ? ` · ${fmtDate(o.broken_date)}` : ''}
+                        {o.broken_resolved ? ' · Teratasi' : ' · Belum teratasi'}
                       </span>
-                      {o.close_qty > 0 && (
-                        <span className="done">
-                          Close {num(o.close_qty)}
-                          {o.close_date ? ` · ${fmtDate(o.close_date)}` : ''}
-                        </span>
-                      )}
-                      {o.rev_qty - o.close_qty > 0 && <span>Sisa revisi {num(o.rev_qty - o.close_qty)}</span>}
                     </div>
                   )}
                   <div className="po-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, pct(o.wh_qty, o.qty))}>
@@ -210,7 +204,7 @@ export default function Dashboard() {
         )}
       </section>
 
-      <section className="card rise" style={{ '--i': 4 }} aria-label="Monitoring kaca pecah, revisi dan close">
+      <section className="card rise" style={{ '--i': 4 }} aria-label="Monitoring revisi">
         <InfoKacaPanel />
       </section>
 

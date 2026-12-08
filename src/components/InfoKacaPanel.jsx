@@ -4,72 +4,60 @@ import { useApp } from './AppContext.jsx'
 import BrokenCell from './BrokenCell.jsx'
 import { Empty, SkeletonRows } from './ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
-import { fmtDate, monthLabel, num } from '../lib/format.js'
+import { monthLabel, num } from '../lib/format.js'
 
 const FILTERS = [
   { id: '', label: 'Semua' },
-  { id: 'pecah', label: 'Kaca pecah' },
-  { id: 'unres', label: 'Belum teratasi' },
-  { id: 'revisi', label: 'Revisi' },
-  { id: 'open', label: 'Menunggu close' },
+  { id: 'open', label: 'Belum teratasi' },
+  { id: 'done', label: 'Teratasi' },
 ]
-const sisaRev = (o) => Math.max(0, o.rev_qty - o.close_qty)
-const hasInfo = (o) => (o.broken_qty || 0) > 0 || o.rev_qty > 0 || o.close_qty > 0
 
-// Panel di Dashboard: informasi kaca pecah, revisi, dan close revisi per PO (bulan terpilih). Semua akun bisa melihat.
-// Hanya untuk monitoring: kaca pecah diinput PPIC/Exim di Data PO, revisi & close diinput Warehouse di Input WH.
+// Panel di Dashboard: monitor Revisi (kaca pecah) per PO untuk bulan terpilih. Hanya melihat;
+// input dilakukan Warehouse di menu Revisi.
 export default function InfoKacaPanel() {
   const { orders: all, months, month, loading } = useApp()
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState('')
   const dq = useDebounced(q, 150).trim().toLowerCase()
 
-  const inMonth = useMemo(() => all.filter((o) => o.month === month), [all, month])
+  const withRev = useMemo(() => all.filter((o) => o.month === month && o.broken_qty > 0), [all, month])
   const sum = useMemo(
     () => ({
-      pecah: inMonth.reduce((s, o) => s + (o.broken_qty || 0), 0),
-      rev: inMonth.reduce((s, o) => s + o.rev_qty, 0),
-      close: inMonth.reduce((s, o) => s + o.close_qty, 0),
-      open: inMonth.reduce((s, o) => s + sisaRev(o), 0),
-      unresolved: inMonth.filter((o) => o.broken_qty > 0 && !o.broken_resolved).length,
+      total: withRev.reduce((s, o) => s + o.broken_qty, 0),
+      open: withRev.filter((o) => !o.broken_resolved).reduce((s, o) => s + o.broken_qty, 0),
+      done: withRev.filter((o) => o.broken_resolved).reduce((s, o) => s + o.broken_qty, 0),
+      pos: withRev.length,
     }),
-    [inMonth],
+    [withRev],
   )
   const rows = useMemo(
     () =>
-      inMonth.filter((o) => {
-        if (!hasInfo(o)) return false
-        if (filter === 'pecah' && !(o.broken_qty > 0)) return false
-        if (filter === 'unres' && !(o.broken_qty > 0 && !o.broken_resolved)) return false
-        if (filter === 'revisi' && !(o.rev_qty > 0)) return false
-        if (filter === 'open' && sisaRev(o) <= 0) return false
+      withRev.filter((o) => {
+        if (filter === 'open' && o.broken_resolved) return false
+        if (filter === 'done' && !o.broken_resolved) return false
         if (!dq) return true
         return [o.po_buyer, o.buyer, o.so_sap].some((v) => String(v).toLowerCase().includes(dq))
       }),
-    [inMonth, filter, dq],
+    [withRev, filter, dq],
   )
 
   return (
     <>
-      <h2 className="info-title">Kaca pecah, revisi &amp; close · {monthLabel(month)}</h2>
+      <h2 className="info-title">Revisi · {monthLabel(month)}</h2>
 
       <div className="info-sum">
         <div className="card">
-          <span className="muted">Kaca pecah</span>
-          <strong className="tnum">{num(sum.pecah)}</strong>
-          {sum.unresolved > 0 && <small className="rev-open">{num(sum.unresolved)} PO belum teratasi</small>}
-        </div>
-        <div className="card">
-          <span className="muted">Revisi</span>
-          <strong className="tnum">{num(sum.rev)}</strong>
-        </div>
-        <div className="card">
-          <span className="muted">Close revisi</span>
-          <strong className="tnum">{num(sum.close)}</strong>
+          <span className="muted">Total revisi</span>
+          <strong className="tnum">{num(sum.total)}</strong>
+          <small className="muted tnum">{num(sum.pos)} PO</small>
         </div>
         <div className="card warn">
-          <span className="muted">Menunggu close</span>
+          <span className="muted">Belum teratasi</span>
           <strong className="tnum">{num(sum.open)}</strong>
+        </div>
+        <div className="card">
+          <span className="muted">Teratasi</span>
+          <strong className="tnum">{num(sum.done)}</strong>
         </div>
       </div>
 
@@ -93,14 +81,12 @@ export default function InfoKacaPanel() {
 
       {loading ? (
         <div className="card">
-          <SkeletonRows rows={6} />
+          <SkeletonRows rows={4} />
         </div>
       ) : !rows.length ? (
         <div className="card">
-          <Empty icon={SearchX} title="Belum ada informasi">
-            <p className="muted">
-              {dq || filter ? 'Tidak ada PO yang cocok dengan pencarian atau filter.' : months.length ? `Belum ada kaca pecah, revisi, atau close di ${monthLabel(month)}.` : 'Belum ada data PO.'}
-            </p>
+          <Empty icon={SearchX} title="Belum ada revisi">
+            <p className="muted">{dq || filter ? 'Tidak ada PO yang cocok dengan pencarian atau filter.' : months.length ? `Belum ada revisi di ${monthLabel(month)}.` : 'Belum ada data PO.'}</p>
           </Empty>
         </div>
       ) : (
@@ -113,10 +99,7 @@ export default function InfoKacaPanel() {
                   <th>BUYER</th>
                   <th>NO. SO SAP</th>
                   <th className="r">QTY</th>
-                  <th>Kaca Pecah</th>
                   <th>Revisi</th>
-                  <th>Close Revisi</th>
-                  <th className="r">Sisa revisi</th>
                 </tr>
               </thead>
               <tbody>
@@ -129,41 +112,13 @@ export default function InfoKacaPanel() {
                     <td>
                       <BrokenCell order={o} readOnly />
                     </td>
-                    <td>
-                      <div className="rev-val tnum">
-                        {o.rev_qty > 0 ? (
-                          <>
-                            <strong>{num(o.rev_qty)}</strong>
-                            {o.rev_date && <small className="muted">{fmtDate(o.rev_date)}</small>}
-                          </>
-                        ) : (
-                          <span className="muted">-</span>
-                        )}
-                      </div>
-                    </td>
-                    <td>
-                      <div className="rev-val tnum">
-                        {o.close_qty > 0 ? (
-                          <>
-                            <strong>{num(o.close_qty)}</strong>
-                            {o.close_date && <small className="muted">{fmtDate(o.close_date)}</small>}
-                          </>
-                        ) : (
-                          <span className="muted">-</span>
-                        )}
-                      </div>
-                    </td>
-                    <td className={`r tnum sisa ${sisaRev(o) > 0 ? 'open' : 'done'}`}>{num(sisaRev(o))}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr>
                   <td colSpan={4}>Total {num(rows.length)} PO</td>
-                  <td className="tnum">{num(rows.reduce((s, o) => s + (o.broken_qty || 0), 0))}</td>
-                  <td className="tnum">{num(rows.reduce((s, o) => s + o.rev_qty, 0))}</td>
-                  <td className="tnum">{num(rows.reduce((s, o) => s + o.close_qty, 0))}</td>
-                  <td className="r tnum">{num(rows.reduce((s, o) => s + sisaRev(o), 0))}</td>
+                  <td className="tnum">{num(rows.reduce((s, o) => s + o.broken_qty, 0))}</td>
                 </tr>
               </tfoot>
             </table>
