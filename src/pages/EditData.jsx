@@ -5,7 +5,7 @@ import { Empty, Hint, Modal, MonthNav, NoAccess, SkeletonRows, useConfirm } from
 import { useDebounced } from '../lib/hooks.js'
 import { monthChoices, monthLabel, num } from '../lib/format.js'
 
-const fromOrder = (o) => ({ po: o.po_buyer, buyer: o.buyer || '', so: o.so_sap, qty: String(o.qty), month: o.month, sched: o.sched || '' })
+const fromOrder = (o) => ({ po: o.po_buyer, buyer: o.buyer || '', so: o.so_sap, qty: String(o.qty), month: o.month, sched: o.sched || '', wh: o.wh_qty ? String(o.wh_qty) : '' })
 
 function validate(f) {
   if (!f.po.trim() || !f.so.trim()) return 'NO. PO BUYER dan NO. SO SAP wajib diisi.'
@@ -13,8 +13,8 @@ function validate(f) {
   return ''
 }
 
-function EditRow({ order, index, months, confirm }) {
-  const { updateOrder, toast } = useApp()
+function EditRow({ order, index, months, confirm, canWh }) {
+  const { updateOrder, setWh, toast } = useApp()
   const [f, setF] = useState(() => fromOrder(order))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -33,20 +33,37 @@ function EditRow({ order, index, months, confirm }) {
   async function save() {
     const v = validate(f)
     if (v) return setErr(v)
+    if (f.wh !== '' && !/^\d+$/.test(f.wh.trim())) return setErr('Qty WH harus angka bulat 0 atau lebih.')
     const qty = Number(f.qty)
-    if (qty < order.wh_qty) {
+    const whNew = f.wh === '' ? 0 : Number(f.wh)
+    const whChanged = canWh && whNew !== order.wh_qty
+    const fieldsChanged = ['po', 'buyer', 'so', 'qty', 'month', 'sched'].some((k) => f[k] !== base[k])
+    if (whChanged && whNew > qty) return setErr(`Qty WH (${num(whNew)}) melebihi QTY PO (${num(qty)}).`)
+    if (!whChanged && qty < order.wh_qty) {
       const ok = await confirm({
         title: 'QTY lebih kecil dari WH',
-        message: `WH sudah terisi ${num(order.wh_qty)}, sedangkan QTY baru ${num(qty)}. Status PO akan menjadi "Melebihi QTY" sampai warehouse menyesuaikan.`,
+        message: `WH sudah terisi ${num(order.wh_qty)}, sedangkan QTY baru ${num(qty)}. Status PO akan menjadi "Melebihi QTY" sampai qty WH dikoreksi.`,
         confirmLabel: 'Tetap simpan',
       })
       if (!ok) return
     }
     setBusy(true)
-    const r = await updateOrder(order.id, { po: f.po, buyer: f.buyer, so: f.so, qty, month: f.month, sched: f.sched })
+    if (fieldsChanged) {
+      const r = await updateOrder(order.id, { po: f.po, buyer: f.buyer, so: f.so, qty, month: f.month, sched: f.sched })
+      if (!r.ok) {
+        setBusy(false)
+        return setErr(r.error)
+      }
+    }
+    if (whChanged) {
+      const r = await setWh(order.id, 'set', whNew)
+      if (!r.ok) {
+        setBusy(false)
+        return setErr(r.over ? `Qty WH melebihi QTY PO (${num(qty)}).` : r.error)
+      }
+    }
     setBusy(false)
-    if (!r.ok) return setErr(r.error)
-    toast(f.month !== order.month ? `PO ${f.po} disimpan dan dipindah ke ${monthLabel(f.month)}` : `PO ${f.po} disimpan`)
+    toast(whChanged && !fieldsChanged ? `Qty WH PO ${f.po} dikoreksi menjadi ${num(whNew)}` : f.month !== order.month ? `PO ${f.po} disimpan dan dipindah ke ${monthLabel(f.month)}` : `PO ${f.po} disimpan`)
   }
 
   return (
@@ -76,7 +93,13 @@ function EditRow({ order, index, months, confirm }) {
           ))}
         </select>
       </td>
-      <td className="r tnum">{order.wh_qty ? num(order.wh_qty) : <span className="muted">-</span>}</td>
+      {canWh ? (
+        <td className="edit-cell">
+          <input value={f.wh} onChange={(e) => (setF((x) => ({ ...x, wh: e.target.value.replace(/[^\d]/g, '') })), setErr(''))} placeholder="0" aria-label="Qty WH (koreksi)" title="Koreksi total qty WH" inputMode="numeric" />
+        </td>
+      ) : (
+        <td className="r tnum">{order.wh_qty ? num(order.wh_qty) : <span className="muted">-</span>}</td>
+      )}
       <td>
         <div className="wh-input">
           <button type="button" className="btn primary" disabled={!dirty || busy} onClick={save}>
@@ -192,7 +215,7 @@ export default function EditData() {
       <div className="page-head">
         <div>
           <h1>Edit Data</h1>
-          <Hint>Ubah NO. PO BUYER, BUYER, NO. SO SAP, QTY, SCHEDULE ABE, dan bulan. Qty WH diisi oleh warehouse.</Hint>
+          <Hint>Ubah NO. PO BUYER, BUYER, NO. SO SAP, QTY, SCHEDULE ABE, bulan, dan koreksi total qty WH bila ada salah input. Penambahan qty WH sehari-hari tetap dilakukan warehouse.</Hint>
         </div>
         <MonthNav />
       </div>
@@ -236,7 +259,7 @@ export default function EditData() {
               </thead>
               <tbody>
                 {orders.map((o, i) => (
-                  <EditRow key={o.id} order={o} index={i} months={choices} confirm={confirm} />
+                  <EditRow key={o.id} order={o} index={i} months={choices} confirm={confirm} canWh={role.whEdit} />
                 ))}
               </tbody>
             </table>
