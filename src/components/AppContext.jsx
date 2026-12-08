@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../lib/api.js'
-import { currentMonth } from '../lib/format.js'
+import { currentMonth, todayISO } from '../lib/format.js'
 import { ROLES } from '../config.js'
 
 const Ctx = createContext(null)
@@ -111,6 +111,29 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
     }
     return { error: r.error }
   }
+  const resolveBroken = async (id, done) => {
+    const r = await act('resolveBroken', { id, done, date: todayISO() })
+    if (r.ok) {
+      patchOrder(r.data.order)
+      return { ok: true }
+    }
+    return { error: r.error }
+  }
+  const downloadTemplate = async () => {
+    const r = await act('getTemplate')
+    if (!r.ok) return { error: r.error }
+    const bin = atob(r.data.b64)
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0))
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = r.data.name
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+    return { ok: true }
+  }
   const importRows = async (rows, fileName) => {
     const r = await act('importRows', { rows, fileName })
     if (r.ok) await refresh()
@@ -173,7 +196,7 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
     orders: data.orders, logs: data.logs, loading, error, clearError: () => setError(''), refresh,
     months, month: effectiveMonth, setMonth,
     toasts, toast,
-    setWh, setRevision, setBroken, importRows, updateOrder, addOrder, removeOrders, removeMonth, removeLogs,
+    setWh, setRevision, setBroken, resolveBroken, downloadTemplate, importRows, updateOrder, addOrder, removeOrders, removeMonth, removeLogs,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

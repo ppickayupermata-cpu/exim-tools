@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AlertTriangle, CalendarPlus, CheckCircle2, Download, FileSpreadsheet, UploadCloud } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
+import DownloadMenu from '../components/DownloadMenu.jsx'
 import { Hint, NoAccess, Skeleton, useConfirm } from '../components/ui.jsx'
 import { flattenGroups, parseWorkbook } from '../lib/parseExcel.js'
 import { compareWithDb } from '../lib/diffRows.js'
@@ -147,6 +148,7 @@ export default function Upload() {
           <h1>Upload Excel</h1>
           <Hint>Ambil NO. PO BUYER, BUYER, NO. SO SAP, dan QTY dari semua sheet.</Hint>
         </div>
+        <DownloadMenu />
       </div>
 
       <div

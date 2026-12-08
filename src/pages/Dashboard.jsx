@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { AlarmClock, Boxes, CheckCircle2, ClipboardCheck, PackageCheck, Sigma, Upload as UploadIcon } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
+import InfoKacaPanel from '../components/InfoKacaPanel.jsx'
 import { Empty, MonthNav, ProgressBar, Skeleton } from '../components/ui.jsx'
 import { dayDiff, fmtDate, isLate, monthLabel, num, pct, statusOf, timeAgo, todayISO } from '../lib/format.js'
 
@@ -207,6 +208,10 @@ export default function Dashboard() {
             <Stat i={4} icon={AlarmClock} label="PO telat" value={num(t.late)} note="lewat SCHEDULE ABE, belum penuh" />
           </>
         )}
+      </section>
+
+      <section className="card rise" style={{ '--i': 4 }} aria-label="Monitoring kaca pecah, revisi dan close">
+        <InfoKacaPanel />
       </section>
 
       <section className="split">

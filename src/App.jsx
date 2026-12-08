@@ -6,6 +6,7 @@ import Login from './components/Login.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import Orders from './pages/Orders.jsx'
 import InputWH from './pages/InputWH.jsx'
+import RevisiWH from './pages/RevisiWH.jsx'
 import Upload from './pages/Upload.jsx'
 import DeleteData from './pages/DeleteData.jsx'
 import EditData from './pages/EditData.jsx'
@@ -37,6 +38,7 @@ export default function App() {
             <Route index element={<Dashboard />} />
             <Route path="data" element={<Orders />} />
             <Route path="input-wh" element={<InputWH />} />
+            <Route path="revisi" element={<RevisiWH />} />
             <Route path="upload" element={<Upload />} />
             <Route path="edit" element={<EditData />} />
             <Route path="hapus" element={<DeleteData />} />

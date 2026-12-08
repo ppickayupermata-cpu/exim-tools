@@ -53,6 +53,7 @@ export function ensureDb() {
           updated_by text,
           updated_at timestamptz not null default now()
         )`,
+        db`alter table broken_glass add column if not exists resolved_at date`,
         db`create table if not exists logs (
           id text primary key,
           at timestamptz not null default now(),
@@ -121,16 +122,16 @@ export function verifyToken(req) {
 }
 
 // ---------- baca semua data ----------
-// Data kaca pecah hanya dikirim untuk role dengan hak `broken` (Exim); role lain tidak menerimanya sama sekali.
-export async function loadAll(role) {
+// Data kaca pecah bisa dilihat semua role; yang boleh mengubahnya hanya role dengan hak `broken` (PPIC & Exim).
+export async function loadAll() {
   const db = getSql()
-  const seeBroken = !!role?.broken
+  const seeBroken = true
   const [o, l, br] = await Promise.all([
     db`select id, po_buyer, buyer, so_sap, qty, month, sheet, wh_qty, wh_updated_at, wh_by, to_char(sched, 'YYYY-MM-DD') as sched, rev_qty, to_char(rev_date, 'YYYY-MM-DD') as rev_date, close_qty, to_char(close_date, 'YYYY-MM-DD') as close_date from orders order by month, seq, id`,
     seeBroken
       ? db`select id, at, type, actor, detail from logs order by at desc limit 500`
       : db`select id, at, type, actor, detail from logs where type <> 'broken' order by at desc limit 500`,
-    seeBroken ? db`select order_id, qty, to_char(date, 'YYYY-MM-DD') as date, note from broken_glass` : Promise.resolve([]),
+    seeBroken ? db`select order_id, qty, to_char(date, 'YYYY-MM-DD') as date, note, to_char(resolved_at, 'YYYY-MM-DD') as resolved_at from broken_glass` : Promise.resolve([]),
   ])
   const bmap = new Map(br.map((x) => [Number(x.order_id), x]))
   return {
@@ -141,6 +142,7 @@ export async function loadAll(role) {
         r.broken_qty = b ? b.qty : 0
         r.broken_date = b ? b.date : null
         r.broken_note = b ? b.note : ''
+        r.broken_resolved = b ? b.resolved_at : null
       }
       return r
     }),

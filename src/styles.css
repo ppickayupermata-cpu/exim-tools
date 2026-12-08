@@ -553,3 +553,38 @@ tr.row-late { background: #fdf1f0; box-shadow: inset 3px 0 0 var(--danger); }
 .sisa.done { color: var(--muted); }
 
 .broken-note { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Menu unduh ---------- */
+.dl-menu { position: relative; }
+.dl-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: 280px; max-height: 70vh; overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: 0 8px 24px rgba(35, 47, 62, 0.18); padding: 6px; }
+.dl-title { padding: 8px 10px 4px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.dl-item { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: var(--r-sm); cursor: pointer; font-size: 0.9rem; }
+.dl-item span { flex: 1; }
+.dl-item:hover, .dl-item:focus-visible { background: #f1f3f5; }
+.dl-item:focus-visible { outline: 2px solid var(--accent); }
+.dl-item.all { border-top: 1px solid var(--surface); margin-top: 4px; }
+.dl-empty { padding: 6px 10px; margin: 0; }
+@media (max-width: 640px) { .dl-menu { width: 100%; } .dl-menu > .btn { width: 100%; justify-content: center; } .dl-pop { left: 0; right: 0; width: auto; } }
+
+/* ---------- Info Kaca ---------- */
+.info-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.info-sum .card { display: grid; gap: 4px; margin: 0; padding: 14px 16px; }
+.info-sum strong { font-size: 1.5rem; }
+.info-sum .card.warn { border-left: 4px solid #f2b01e; }
+.info-note { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .info-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.info-title { margin: 0 0 12px; }
+section.card > .info-sum .card { box-shadow: none; border: 1px solid var(--surface); }
+.broken-actions { display: flex; flex-direction: column; gap: 4px; }
+.rev-val .urg { margin-top: 3px; justify-self: start; }
+.rev-add.ok-btn { border-color: #2e9e4f; color: #1b6b32; }
+
+.info-scroll { max-height: 340px; overflow: auto; }
+.info-scroll thead th { position: sticky; top: 0; z-index: 1; }
+
+.rev-actions { display: flex; gap: 6px; flex-wrap: nowrap; }
+.rev-actions .btn { min-height: 34px; padding: 4px 12px; font-size: 0.85rem; white-space: nowrap; }
+
+.th-sub { display: block; font-weight: 400; font-size: 0.68rem; opacity: 0.8; text-transform: none; letter-spacing: 0; }
+.rev-val { display: grid; gap: 2px; align-content: center; }

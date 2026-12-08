@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Download, Pencil, Search, SearchX } from 'lucide-react'
+import { Download, Search, SearchX } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
+import BrokenCell from '../components/BrokenCell.jsx'
 import BrokenModal from '../components/BrokenModal.jsx'
 import { Empty, MonthNav, SkeletonRows, StatusCell } from '../components/ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
@@ -81,7 +82,7 @@ export default function Orders() {
               className="btn ghost"
               onClick={() =>
                 exportOrdersXlsx(
-                  orders.map((o) => ({ po: o.po_buyer, buyer: o.buyer, so: o.so_sap, month: o.month, qty: o.qty, wh: o.wh_qty, sisa: Math.max(0, o.qty - o.wh_qty), sched: o.sched, rev: o.rev_qty, revDate: o.rev_date, close: o.close_qty, closeDate: o.close_date, ...(role.broken ? { pecah: o.broken_qty || 0, pecahDate: o.broken_date || '', pecahNote: o.broken_note || '' } : {}) })),
+                  orders.map((o) => ({ po: o.po_buyer, buyer: o.buyer, so: o.so_sap, month: o.month, qty: o.qty, wh: o.wh_qty, sisa: Math.max(0, o.qty - o.wh_qty), sched: o.sched, rev: o.rev_qty, revDate: o.rev_date, close: o.close_qty, closeDate: o.close_date, pecah: o.broken_qty || 0, pecahDate: o.broken_date || '', pecahNote: o.broken_note || '' })),
                   `data-po-${global ? 'pencarian' : month}.xlsx`,
                 )
               }
@@ -154,7 +155,7 @@ export default function Orders() {
                   <th>Status</th>
                   <th>Revisi</th>
                   <th>Close</th>
-                  {role.broken && <th>Kaca Pecah</th>}
+                  <th>Kaca Pecah</th>
                 </tr>
               </thead>
               <tbody>
@@ -178,26 +179,9 @@ export default function Orders() {
                     <td>
                       <RevCell order={o} kind="close" />
                     </td>
-                    {role.broken && (
-                      <td>
-                        <div className="rev-cell">
-                          <div className="rev-val tnum">
-                            {o.broken_qty ? (
-                              <>
-                                <strong>{num(o.broken_qty)}</strong>
-                                {o.broken_date && <small className="muted">{fmtDate(o.broken_date)}</small>}
-                                {o.broken_note && <small className="muted broken-note" title={o.broken_note}>{o.broken_note}</small>}
-                              </>
-                            ) : (
-                              <span className="muted">-</span>
-                            )}
-                          </div>
-                          <button type="button" className="icon-btn rev-add" onClick={() => setBrokenOrder(o)} title="Isi / ubah data kaca pecah" aria-label={`Isi data kaca pecah PO ${o.po_buyer}`}>
-                            <Pencil size={15} aria-hidden="true" />
-                          </button>
-                        </div>
-                      </td>
-                    )}
+                    <td>
+                      <BrokenCell order={o} onEdit={setBrokenOrder} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -211,7 +195,7 @@ export default function Orders() {
                   <td />
                   <td className="tnum">{num(totalRev)}</td>
                   <td className="tnum">{num(totalCloseRev)}</td>
-                  {role.broken && <td className="tnum">{num(totalBroken)}</td>}
+                  <td className="tnum">{num(totalBroken)}</td>
                 </tr>
               </tfoot>
             </table>

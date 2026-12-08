@@ -1,4 +1,4 @@
-import { ROLES, verifyToken, send, fail, ensureDb, loadAll } from './_lib.js'
+import { verifyToken, send, fail, ensureDb, loadAll } from './_lib.js'
 
 // Semua user yang login membaca data yang sama dari database.
 export default async function handler(req, res) {
@@ -7,7 +7,7 @@ export default async function handler(req, res) {
   if (!user) return send(res, 401, { error: 'Sesi habis. Silakan login lagi.' })
   try {
     await ensureDb()
-    send(res, 200, await loadAll(ROLES[user.role]))
+    send(res, 200, await loadAll())
   } catch (e) {
     fail(res, e)
   }

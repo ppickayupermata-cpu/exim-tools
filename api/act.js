@@ -1,4 +1,5 @@
 import { ROLES, getSql, ensureDb, verifyToken, readBody, send, fail, clip, logQ } from './_lib.js'
+import { TEMPLATE_B64, TEMPLATE_NAME } from './_template.js'
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -124,6 +125,11 @@ export default async function handler(req, res) {
         })
       }
 
+      case 'getTemplate': { // unduh template upload asli (hanya user yang boleh upload)
+        if (!role.upload) return forbid()
+        return send(res, 200, { ok: true, name: TEMPLATE_NAME, b64: TEMPLATE_B64 })
+      }
+
       case 'setBroken': { // Exim: data kaca pecah per PO (qty 0 = hapus data)
         if (!role.broken) return forbid()
         const id = Number(b.id)
@@ -139,15 +145,35 @@ export default async function handler(req, res) {
         if (qty === 0) {
           await db.query('delete from broken_glass where order_id = $1', [id])
           await logQ(db, 'broken', user.username, `PO ${o.po_buyer} · SO ${o.so_sap}: data kaca pecah dihapus`)
-          return send(res, 200, { ok: true, order: { id, broken_qty: 0, broken_date: null, broken_note: '' } })
+          return send(res, 200, { ok: true, order: { id, broken_qty: 0, broken_date: null, broken_note: '', broken_resolved: null } })
         }
-        await db.query(
+        // qty berubah -> status teratasi di-reset (perlu ditandai lagi)
+        const [saved] = await db.query(
           `insert into broken_glass (order_id, qty, date, note, updated_by) values ($1,$2,$3,$4,$5)
-           on conflict (order_id) do update set qty = $2, date = $3, note = $4, updated_by = $5, updated_at = now()`,
+           on conflict (order_id) do update set qty = $2, date = $3, note = $4, updated_by = $5, updated_at = now(),
+             resolved_at = case when broken_glass.qty = $2 then broken_glass.resolved_at else null end
+           returning to_char(resolved_at, 'YYYY-MM-DD') as resolved_at`,
           [id, qty, date, note, user.username],
         )
         await logQ(db, 'broken', user.username, `PO ${o.po_buyer} · SO ${o.so_sap}: kaca pecah ${n(qty)} (${date})${note ? ` · ${note}` : ''}`)
-        return send(res, 200, { ok: true, order: { id, broken_qty: qty, broken_date: date, broken_note: note } })
+        return send(res, 200, { ok: true, order: { id, broken_qty: qty, broken_date: date, broken_note: note, broken_resolved: saved?.resolved_at || null } })
+      }
+
+      case 'resolveBroken': { // PPIC/Exim: tandai kaca pecah teratasi (done=true) atau batalkan (done=false)
+        if (!role.broken) return forbid()
+        const id = Number(b.id)
+        if (!Number.isInteger(id)) return send(res, 400, { error: 'id tidak valid.' })
+        const done = b.done !== false
+        const date = okDate(b.date)
+        const rows = await db.query(
+          `update broken_glass set resolved_at = case when $2 then coalesce($3::date, current_date) else null end, updated_by = $4, updated_at = now()
+           where order_id = $1 returning to_char(resolved_at, 'YYYY-MM-DD') as resolved_at`,
+          [id, done, date, user.username],
+        )
+        if (!rows.length) return send(res, 404, { error: 'Belum ada data kaca pecah untuk PO ini.' })
+        const [o] = await db.query('select po_buyer, so_sap from orders where id = $1', [id])
+        await logQ(db, 'broken', user.username, `PO ${o?.po_buyer} · SO ${o?.so_sap}: kaca pecah ${done ? 'ditandai teratasi' : 'teratasi dibatalkan'}`)
+        return send(res, 200, { ok: true, order: { id, broken_resolved: rows[0].resolved_at } })
       }
 
       case 'updateOrder':   // ubah isi satu PO (PPIC)

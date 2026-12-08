@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, CheckCheck, PackageSearch, Pencil, Plus, RotateCcw, Wand2 } from 'lucide-react'
+import { AlertTriangle, CheckCheck, PackageSearch, Pencil, Plus, Wand2 } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
 import { Empty, Hint, Modal, MonthNav, NoAccess, SkeletonRows, StatusCell } from '../components/ui.jsx'
-import RevisionModal from '../components/RevisionModal.jsx'
 import { useDebounced } from '../lib/hooks.js'
 import { fmtDate, monthLabel, num, scheduleNote, statusOf } from '../lib/format.js'
 
-function WhRow({ order, index, showMonth, onSaved, onOver, onRev }) {
+function WhRow({ order, index, showMonth, onSaved, onOver }) {
   const { setWh } = useApp()
   const [draft, setDraft] = useState(null) // null = tidak sedang diedit
   const [busy, setBusy] = useState(false)
@@ -16,7 +15,6 @@ function WhRow({ order, index, showMonth, onSaved, onOver, onRev }) {
   const note = scheduleNote(order)
   const late = note.tone === 'late'
   const left = Math.max(0, order.qty - order.wh_qty)
-  const sisaRev = order.rev_qty - order.close_qty
   const shown = draft ?? ''
   const typed = draft !== null && draft !== ''
 
@@ -100,20 +98,6 @@ function WhRow({ order, index, showMonth, onSaved, onOver, onRev }) {
             <CheckCheck size={16} aria-hidden="true" /> Full
           </button>
         </div>
-        <div className="wh-rev">
-          <button type="button" className="btn ghost" disabled={busy || order.wh_qty <= 0} onClick={() => onRev({ order, kind: 'revisi' })} title={order.wh_qty <= 0 ? 'Qty WH masih 0' : 'Input barang revisi (qty WH berkurang)'}>
-            <RotateCcw size={15} aria-hidden="true" /> Revisi
-          </button>
-          <button type="button" className="btn ghost" disabled={busy || sisaRev <= 0} onClick={() => onRev({ order, kind: 'close' })} title={sisaRev <= 0 ? 'Tidak ada revisi yang menunggu close' : 'Input revisi selesai (qty WH bertambah)'}>
-            <CheckCheck size={15} aria-hidden="true" /> Close
-          </button>
-          {order.rev_qty > 0 && (
-            <small className={`rev-info tnum ${sisaRev > 0 ? 'open' : ''}`}>
-              Revisi {num(order.rev_qty)} · Close {num(order.close_qty)}
-              {sisaRev > 0 ? ` · sisa ${num(sisaRev)}` : ''}
-            </small>
-          )}
-        </div>
         {err && (
           <p className="cell-err" role="alert">
             {err}
@@ -135,7 +119,6 @@ export default function InputWH() {
   const [open, setOpen] = useState(true) // true = hanya yang belum close
   const [allMonths, setAllMonths] = useState(false)
   const [over, setOver] = useState(null)
-  const [rev, setRev] = useState(null) // { order, kind } form revisi / close
   const [busyFix, setBusyFix] = useState(false)
   const dq = useDebounced(q, 150).trim().toLowerCase()
   const global = allMonths && dq.length > 0
@@ -185,7 +168,7 @@ export default function InputWH() {
       <div className="page-head">
         <div>
           <h1>Input WH</h1>
-          <Hint>Ketik qty lalu pilih: Tambah = ditambahkan ke total WH (mis. 100 + 50 = 150, juga lewat Enter). Edit = total WH diganti menjadi angka yang diketik, untuk membetulkan salah input. Full = samakan dengan QTY. Revisi = barang dikembalikan untuk direvisi (WH berkurang); Close = barang revisi sudah selesai (WH bertambah lagi).</Hint>
+          <Hint>Ketik qty lalu pilih: Tambah = ditambahkan ke total WH (mis. 100 + 50 = 150, juga lewat Enter). Edit = total WH diganti menjadi angka yang diketik, untuk membetulkan salah input. Full = samakan dengan QTY.</Hint>
         </div>
         {!global && <MonthNav />}
       </div>
@@ -240,7 +223,7 @@ export default function InputWH() {
               </thead>
               <tbody>
                 {orders.map((o, i) => (
-                  <WhRow key={o.id} order={o} index={i} showMonth={global} onSaved={saved} onOver={setOver} onRev={setRev} />
+                  <WhRow key={o.id} order={o} index={i} showMonth={global} onSaved={saved} onOver={setOver} />
                 ))}
               </tbody>
             </table>
@@ -270,7 +253,6 @@ export default function InputWH() {
           </div>
         </Modal>
       )}
-      {rev && <RevisionModal target={rev} onClose={() => setRev(null)} />}
     </>
   )
 }
