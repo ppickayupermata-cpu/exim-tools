@@ -2,7 +2,7 @@ import { CheckCheck, Pencil, Undo2 } from 'lucide-react'
 import { useApp } from './AppContext.jsx'
 import { fmtDate, num } from '../lib/format.js'
 
-// Sel data kaca pecah: terlihat semua role. Tombol Ubah & Teratasi hanya untuk role dengan hak `broken` (PPIC/Exim).
+// Sel data kaca pecah: terlihat semua role. Tombol Ubah & Teratasi hanya untuk Warehouse (role.wh) dan hanya jika readOnly=false.
 export default function BrokenCell({ order: o, onEdit, readOnly = false }) {
   const { role, resolveBroken, toast } = useApp()
   const has = o.broken_qty > 0
@@ -26,7 +26,7 @@ export default function BrokenCell({ order: o, onEdit, readOnly = false }) {
           <span className="muted">-</span>
         )}
       </div>
-      {role.broken && !readOnly && (
+      {role.wh && !readOnly && (
         <div className="broken-actions">
           <button type="button" className="icon-btn rev-add" onClick={() => onEdit(o)} title="Isi / ubah data kaca pecah" aria-label={`Ubah kaca pecah PO ${o.po_buyer}`}>
             <Pencil size={15} aria-hidden="true" />

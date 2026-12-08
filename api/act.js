@@ -61,9 +61,9 @@ export default async function handler(req, res) {
       }
 
       case 'setWh': { // input qty warehouse. mode: add (tambah ke WH) | set (koreksi total WH) | full (samakan dengan QTY)
-        if (!role.wh) return forbid()
         const id = Number(b.id)
         const mode = b.mode
+        if (mode === 'set' ? !role.whEdit : !role.wh) return forbid() // Edit total = PPIC/Exim; Tambah & Full = Warehouse
         const value = Math.round(Number(b.qty))
         if (!Number.isInteger(id)) return send(res, 400, { error: 'id tidak valid.' })
         if (!['add', 'set', 'full'].includes(mode)) return send(res, 400, { error: 'Mode tidak valid.' })
@@ -130,8 +130,8 @@ export default async function handler(req, res) {
         return send(res, 200, { ok: true, name: TEMPLATE_NAME, b64: TEMPLATE_B64 })
       }
 
-      case 'setBroken': { // Exim: data kaca pecah per PO (qty 0 = hapus data)
-        if (!role.broken) return forbid()
+      case 'setBroken': { // Warehouse: data kaca pecah per PO. Qty pecah mengurangi qty WH (sisa bertambah). Qty 0 = hapus data.
+        if (!role.wh) return forbid()
         const id = Number(b.id)
         const qty = Math.round(Number(b.qty))
         const date = okDate(b.date)
@@ -139,28 +139,59 @@ export default async function handler(req, res) {
         if (!Number.isInteger(id)) return send(res, 400, { error: 'id tidak valid.' })
         if (!Number.isFinite(qty) || qty < 0) return send(res, 400, { error: 'Qty harus 0 atau lebih.' })
         if (qty > 0 && !date) return send(res, 400, { error: 'Tanggal wajib diisi.' })
-        const [o] = await db.query('select id, po_buyer, so_sap, qty from orders where id = $1', [id])
+        const [o] = await db.query(
+          'select o.id, o.po_buyer, o.so_sap, o.qty, o.wh_qty, coalesce(bg.qty, 0) as old_broken from orders o left join broken_glass bg on bg.order_id = o.id where o.id = $1',
+          [id],
+        )
         if (!o) return send(res, 404, { error: 'Data tidak ditemukan.' })
         if (qty > o.qty) return send(res, 400, { error: `Qty kaca pecah melebihi QTY PO (${n(o.qty)}).` })
-        if (qty === 0) {
-          await db.query('delete from broken_glass where order_id = $1', [id])
-          await logQ(db, 'broken', user.username, `PO ${o.po_buyer} · SO ${o.so_sap}: data kaca pecah dihapus`)
-          return send(res, 200, { ok: true, order: { id, broken_qty: 0, broken_date: null, broken_note: '', broken_resolved: null } })
-        }
-        // qty berubah -> status teratasi di-reset (perlu ditandai lagi)
-        const [saved] = await db.query(
-          `insert into broken_glass (order_id, qty, date, note, updated_by) values ($1,$2,$3,$4,$5)
-           on conflict (order_id) do update set qty = $2, date = $3, note = $4, updated_by = $5, updated_at = now(),
-             resolved_at = case when broken_glass.qty = $2 then broken_glass.resolved_at else null end
-           returning to_char(resolved_at, 'YYYY-MM-DD') as resolved_at`,
-          [id, qty, date, note, user.username],
+        const delta = qty - o.old_broken // >0: WH berkurang, <0: WH dikembalikan
+        if (delta > o.wh_qty) return send(res, 400, { error: `Qty kaca pecah melebihi qty WH saat ini (${n(o.wh_qty)}). Input qty WH dulu.` })
+        if (o.wh_qty - delta > o.qty) return send(res, 400, { error: 'Perubahan ini membuat qty WH melebihi QTY PO.' })
+
+        // 1) sesuaikan qty WH (dijaga: hanya jika data kaca pecah belum berubah sejak dibaca)
+        const upd = await db.query(
+          `update orders o set wh_qty = o.wh_qty - $2, wh_updated_at = now(), wh_by = $4
+           where o.id = $1 and o.wh_qty - $2 between 0 and o.qty
+             and coalesce((select bg.qty from broken_glass bg where bg.order_id = o.id), 0) = $3
+           returning ${OCOLS}`,
+          [id, delta, o.old_broken, user.username],
         )
-        await logQ(db, 'broken', user.username, `PO ${o.po_buyer} · SO ${o.so_sap}: kaca pecah ${n(qty)} (${date})${note ? ` · ${note}` : ''}`)
-        return send(res, 200, { ok: true, order: { id, broken_qty: qty, broken_date: date, broken_note: note, broken_resolved: saved?.resolved_at || null } })
+        if (!upd.length) return send(res, 409, { error: 'Data berubah oleh pengguna lain. Muat ulang lalu coba lagi.' })
+        // 2) simpan / hapus data kaca pecah
+        let resolved = null
+        try {
+          if (qty === 0) {
+            await db.query('delete from broken_glass where order_id = $1', [id])
+          } else {
+            const [saved] = await db.query(
+              `insert into broken_glass (order_id, qty, date, note, updated_by) values ($1,$2,$3,$4,$5)
+               on conflict (order_id) do update set qty = $2, date = $3, note = $4, updated_by = $5, updated_at = now(),
+                 resolved_at = case when broken_glass.qty = $2 then broken_glass.resolved_at else null end
+               returning to_char(resolved_at, 'YYYY-MM-DD') as resolved_at`,
+              [id, qty, date, note, user.username],
+            )
+            resolved = saved?.resolved_at || null
+          }
+        } catch (e) {
+          await db.query('update orders set wh_qty = wh_qty + $2 where id = $1', [id, delta]) // batalkan penyesuaian WH
+          throw e
+        }
+        const w = num(upd[0])
+        await logQ(
+          db, 'broken', user.username,
+          qty === 0
+            ? `PO ${o.po_buyer} · SO ${o.so_sap}: data kaca pecah dihapus → WH ${n(w.wh_qty)} dari QTY ${n(w.qty)}`
+            : `PO ${o.po_buyer} · SO ${o.so_sap}: kaca pecah ${n(qty)} (${date})${note ? ` · ${note}` : ''} → WH ${n(o.wh_qty)} → ${n(w.wh_qty)}`,
+        )
+        return send(res, 200, {
+          ok: true,
+          order: { ...w, broken_qty: qty, broken_date: qty ? date : null, broken_note: qty ? note : '', broken_resolved: qty ? resolved : null },
+        })
       }
 
-      case 'resolveBroken': { // PPIC/Exim: tandai kaca pecah teratasi (done=true) atau batalkan (done=false)
-        if (!role.broken) return forbid()
+      case 'resolveBroken': { // Warehouse: tandai kaca pecah teratasi (done=true) atau batalkan (done=false)
+        if (!role.wh) return forbid()
         const id = Number(b.id)
         if (!Number.isInteger(id)) return send(res, 400, { error: 'id tidak valid.' })
         const done = b.done !== false

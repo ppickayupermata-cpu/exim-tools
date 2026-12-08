@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 import { Download, Search, SearchX } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
 import BrokenCell from '../components/BrokenCell.jsx'
-import BrokenModal from '../components/BrokenModal.jsx'
 import { Empty, MonthNav, SkeletonRows, StatusCell } from '../components/ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
 import { exportOrdersXlsx } from '../lib/exportExcel.js'
@@ -41,7 +40,6 @@ function RevCell({ order, kind }) {
 
 export default function Orders() {
   const { orders: all, months, month, loading, role } = useApp()
-  const [brokenOrder, setBrokenOrder] = useState(null)
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('')
   const [allMonths, setAllMonths] = useState(false)
@@ -180,7 +178,7 @@ export default function Orders() {
                       <RevCell order={o} kind="close" />
                     </td>
                     <td>
-                      <BrokenCell order={o} onEdit={setBrokenOrder} />
+                      <BrokenCell order={o} readOnly />
                     </td>
                   </tr>
                 ))}
@@ -202,7 +200,6 @@ export default function Orders() {
           </div>
         </div>
       )}
-      {brokenOrder && <BrokenModal order={brokenOrder} onClose={() => setBrokenOrder(null)} />}
     </>
   )
 }

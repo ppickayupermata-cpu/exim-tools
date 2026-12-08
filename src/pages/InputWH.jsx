@@ -5,7 +5,7 @@ import { Empty, Hint, Modal, MonthNav, NoAccess, SkeletonRows, StatusCell } from
 import { useDebounced } from '../lib/hooks.js'
 import { fmtDate, monthLabel, num, scheduleNote, statusOf } from '../lib/format.js'
 
-function WhRow({ order, index, showMonth, onSaved, onOver }) {
+function WhRow({ order, index, showMonth, onSaved, onOver, canAdd, canEdit }) {
   const { setWh } = useApp()
   const [draft, setDraft] = useState(null) // null = tidak sedang diedit
   const [busy, setBusy] = useState(false)
@@ -78,7 +78,7 @@ function WhRow({ order, index, showMonth, onSaved, onOver }) {
               setErr('')
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') submit('add')
+              if (e.key === 'Enter') submit(canAdd ? 'add' : 'set')
               if (e.key === 'Escape') {
                 setDraft(null)
                 setErr('')
@@ -88,15 +88,15 @@ function WhRow({ order, index, showMonth, onSaved, onOver }) {
             aria-label={`Qty WH untuk PO ${order.po_buyer}`}
             aria-invalid={!!err}
           />
-          <button type="button" className="btn primary" disabled={busy || !typed || closed} onClick={() => submit('add')} title="Tambahkan qty ke total WH yang sudah ada" aria-label="Tambah qty WH">
+          {canAdd && <button type="button" className="btn primary" disabled={busy || !typed || closed} onClick={() => submit('add')} title="Tambahkan qty ke total WH yang sudah ada" aria-label="Tambah qty WH">
             <Plus size={16} aria-hidden="true" /> <span className="lbl">Tambah</span>
-          </button>
-          <button type="button" className="btn ghost" disabled={busy || !typed} onClick={() => submit('set')} title="Betulkan total WH menjadi angka yang diketik" aria-label="Edit total qty WH">
+          </button>}
+          {canEdit && <button type="button" className="btn ghost" disabled={busy || !typed} onClick={() => submit('set')} title="Betulkan total WH menjadi angka yang diketik" aria-label="Edit total qty WH">
             <Pencil size={16} aria-hidden="true" /> <span className="lbl">Edit</span>
-          </button>
-          <button type="button" className="btn ghost" disabled={busy || closed} onClick={() => run('full')} title="Samakan WH dengan QTY dan tutup PO">
+          </button>}
+          {canAdd && <button type="button" className="btn ghost" disabled={busy || closed} onClick={() => run('full')} title="Samakan WH dengan QTY dan tutup PO">
             <CheckCheck size={16} aria-hidden="true" /> Full
-          </button>
+          </button>}
         </div>
         {err && (
           <p className="cell-err" role="alert">
@@ -134,7 +134,7 @@ export default function InputWH() {
     [all, month, dq, open, global],
   )
 
-  if (!role.wh) return <NoAccess />
+  if (!role.whpage) return <NoAccess />
 
   function saved(order) {
     toast(
@@ -146,7 +146,7 @@ export default function InputWH() {
 
   async function fixToFull() {
     setBusyFix(true)
-    const r = await setWh(over.order.id, 'full')
+    const r = role.wh ? await setWh(over.order.id, 'full') : await setWh(over.order.id, 'set', over.order.qty)
     setBusyFix(false)
     if (r.ok) {
       saved(r.order)
@@ -168,7 +168,11 @@ export default function InputWH() {
       <div className="page-head">
         <div>
           <h1>Input WH</h1>
-          <Hint>Ketik qty lalu pilih: Tambah = ditambahkan ke total WH (mis. 100 + 50 = 150, juga lewat Enter). Edit = total WH diganti menjadi angka yang diketik, untuk membetulkan salah input. Full = samakan dengan QTY.</Hint>
+          <Hint>
+            {role.wh
+              ? 'Ketik qty lalu pilih: Tambah = ditambahkan ke total WH (mis. 100 + 50 = 150, juga lewat Enter). Full = samakan dengan QTY. Revisi dan kaca pecah diinput di menu Revisi & Kaca Pecah.'
+              : 'Ketik qty lalu klik Edit untuk mengganti total WH menjadi angka yang diketik (membetulkan salah input). Penambahan qty dilakukan oleh Warehouse.'}
+          </Hint>
         </div>
         {!global && <MonthNav />}
       </div>
@@ -223,7 +227,7 @@ export default function InputWH() {
               </thead>
               <tbody>
                 {orders.map((o, i) => (
-                  <WhRow key={o.id} order={o} index={i} showMonth={global} onSaved={saved} onOver={setOver} />
+                  <WhRow key={o.id} order={o} index={i} showMonth={global} onSaved={saved} onOver={setOver} canAdd={role.wh} canEdit={role.whEdit} />
                 ))}
               </tbody>
             </table>

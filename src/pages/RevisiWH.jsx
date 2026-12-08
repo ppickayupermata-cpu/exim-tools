@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { CheckCheck, RotateCcw, Search, SearchX } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
+import BrokenCell from '../components/BrokenCell.jsx'
+import BrokenModal from '../components/BrokenModal.jsx'
 import RevisionModal from '../components/RevisionModal.jsx'
 import { Empty, Hint, MonthNav, NoAccess, SkeletonRows } from '../components/ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
@@ -14,12 +16,13 @@ const FILTERS = [
 ]
 const sisaRev = (o) => Math.max(0, o.rev_qty - o.close_qty)
 
-// Tabel khusus Warehouse untuk input Revisi (qty WH berkurang) dan Close revisi (qty WH bertambah kembali).
+// Tabel khusus Warehouse untuk input Revisi (qty WH berkurang), Close revisi (qty WH bertambah kembali), dan Kaca Pecah (qty WH berkurang).
 export default function RevisiWH() {
   const { orders: all, months, month, loading, role } = useApp()
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState('')
   const [target, setTarget] = useState(null) // { order, kind }
+  const [brokenOrder, setBrokenOrder] = useState(null)
   const dq = useDebounced(q, 150).trim().toLowerCase()
 
   const rows = useMemo(
@@ -42,8 +45,8 @@ export default function RevisiWH() {
     <>
       <div className="page-head">
         <div>
-          <h1>Revisi &amp; Close</h1>
-          <Hint>Revisi = barang dikembalikan untuk diperbaiki, qty WH berkurang. Close = barang selesai direvisi, qty WH bertambah lagi. Isi qty dan tanggal pada form yang muncul.</Hint>
+          <h1>Revisi &amp; Kaca Pecah</h1>
+          <Hint>Revisi = barang dikembalikan untuk diperbaiki, qty WH berkurang. Close = barang selesai direvisi, qty WH bertambah lagi. Kaca pecah = qty WH berkurang dan sisa PO bertambah. Isi qty dan tanggal pada form yang muncul.</Hint>
           <p className="muted">{monthLabel(month)}</p>
         </div>
         <div className="head-actions">
@@ -93,6 +96,7 @@ export default function RevisiWH() {
                   <th>Revisi<small className="th-sub">qty · tanggal</small></th>
                   <th>Close<small className="th-sub">qty · tanggal</small></th>
                   <th className="r">Status revisi</th>
+                  <th>Kaca Pecah<small className="th-sub">qty · tanggal · status</small></th>
                   <th>Input Revisi / Close</th>
                 </tr>
               </thead>
@@ -134,6 +138,9 @@ export default function RevisiWH() {
                         {sisa > 0 ? <span className="urg yellow tnum">Sisa {num(sisa)}</span> : o.rev_qty > 0 ? <span className="urg done">Tuntas</span> : <span className="muted">-</span>}
                       </td>
                       <td>
+                        <BrokenCell order={o} onEdit={setBrokenOrder} />
+                      </td>
+                      <td>
                         <div className="rev-actions">
                           <button type="button" className="btn ghost" disabled={o.wh_qty <= 0} onClick={() => setTarget({ order: o, kind: 'revisi' })} title={o.wh_qty <= 0 ? 'Qty WH masih 0' : 'Input barang revisi'}>
                             <RotateCcw size={15} aria-hidden="true" /> Input Revisi
@@ -153,6 +160,7 @@ export default function RevisiWH() {
                   <td className="tnum">{num(rows.reduce((s, o) => s + o.rev_qty, 0))}</td>
                   <td className="tnum">{num(rows.reduce((s, o) => s + o.close_qty, 0))}</td>
                   <td className="r tnum">{num(totalOpen)}</td>
+                  <td className="tnum">{num(rows.reduce((s, o) => s + (o.broken_qty || 0), 0))}</td>
                   <td />
                 </tr>
               </tfoot>
@@ -161,6 +169,7 @@ export default function RevisiWH() {
         </div>
       )}
       {target && <RevisionModal target={target} onClose={() => setTarget(null)} />}
+      {brokenOrder && <BrokenModal order={brokenOrder} onClose={() => setBrokenOrder(null)} />}
     </>
   )
 }
