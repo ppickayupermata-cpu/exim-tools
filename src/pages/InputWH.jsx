@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCheck, PackageSearch, Pencil, Plus, Wand2 } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
+import DownloadMonthButton from '../components/DownloadMonthButton.jsx'
 import { Empty, Hint, Modal, MonthNav, NoAccess, SkeletonRows, StatusCell } from '../components/ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
 import { fmtDate, monthLabel, num, scheduleNote, statusOf } from '../lib/format.js'
@@ -174,7 +175,12 @@ export default function InputWH() {
               : 'Ketik qty lalu klik Edit untuk mengganti total WH menjadi angka yang diketik (membetulkan salah input). Penambahan qty dilakukan oleh Warehouse.'}
           </Hint>
         </div>
-        {!global && <MonthNav />}
+        {!global && (
+          <div className="head-actions">
+            <DownloadMonthButton />
+            <MonthNav />
+          </div>
+        )}
       </div>
 
       <div className="card toolbar">

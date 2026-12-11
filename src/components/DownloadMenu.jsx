@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, Download, FileDown, FileSpreadsheet } from 'lucide-react'
 import { useApp } from './AppContext.jsx'
-import { exportOrdersXlsx } from '../lib/exportExcel.js'
+import { exportOrdersXlsx, orderToRow } from '../lib/exportExcel.js'
 import { monthLabel, num } from '../lib/format.js'
 
 // Tombol berisi daftar unduhan: template upload + Excel data PO per bulan.
@@ -21,10 +21,6 @@ export default function DownloadMenu() {
     }
   }, [open])
 
-  const toRow = (o) => ({
-    po: o.po_buyer, buyer: o.buyer, so: o.so_sap, month: o.month, qty: o.qty, wh: o.wh_qty, sisa: Math.max(0, o.qty - o.wh_qty), sched: o.sched,
-    pecah: o.broken_qty || 0, pecahDate: o.broken_date || '', pecahNote: o.broken_note || '',
-  })
   const run = (fn) => {
     fn()
     setOpen(false)
@@ -54,7 +50,7 @@ export default function DownloadMenu() {
               type="button"
               role="menuitem"
               className="dl-item"
-              onClick={() => run(() => exportOrdersXlsx(orders.filter((o) => o.month === m.month).map(toRow), `data-po-${m.month}.xlsx`))}
+              onClick={() => run(() => exportOrdersXlsx(orders.filter((o) => o.month === m.month).map(orderToRow), `data-po-${m.month}.xlsx`))}
             >
               <FileSpreadsheet size={16} aria-hidden="true" />
               <span>{monthLabel(m.month)}</span>
@@ -62,7 +58,7 @@ export default function DownloadMenu() {
             </button>
           ))}
           {months.length > 1 && (
-            <button type="button" role="menuitem" className="dl-item all" onClick={() => run(() => exportOrdersXlsx(orders.map(toRow), 'data-po-semua-bulan.xlsx'))}>
+            <button type="button" role="menuitem" className="dl-item all" onClick={() => run(() => exportOrdersXlsx(orders.map(orderToRow), 'data-po-semua-bulan.xlsx'))}>
               <FileSpreadsheet size={16} aria-hidden="true" />
               <span>Semua bulan (1 file)</span>
               <small className="muted tnum">{num(orders.length)} PO</small>

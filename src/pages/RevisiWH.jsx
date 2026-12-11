@@ -2,33 +2,35 @@ import { useMemo, useState } from 'react'
 import { Search, SearchX } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
 import BrokenCell from '../components/BrokenCell.jsx'
-import BrokenModal from '../components/BrokenModal.jsx'
 import { Empty, Hint, MonthNav, NoAccess, SkeletonRows } from '../components/ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
 import { monthLabel, num } from '../lib/format.js'
 
 const FILTERS = [
   { id: '', label: 'Semua PO' },
-  { id: 'wh', label: 'Sudah ada WH' },
+  { id: 'whin', label: 'Sudah ada WH' },
   { id: 'rev', label: 'Ada revisi' },
-  { id: 'open', label: 'Belum teratasi' },
+  { id: 'wh', label: 'Di WH' },
+  { id: 'vendor', label: 'Di Vendor' },
+  { id: 'rr', label: 'Di RR' },
 ]
 
-// Tabel khusus Warehouse untuk input Revisi (kaca yang pecah): qty WH berkurang, sisa PO bertambah.
+// Tabel khusus Warehouse untuk Return Revisi: WH -> Vendor -> RR -> kembali ke QTY WH.
 export default function RevisiWH() {
   const { orders: all, months, month, loading, role } = useApp()
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState('')
-  const [target, setTarget] = useState(null)
   const dq = useDebounced(q, 150).trim().toLowerCase()
 
   const rows = useMemo(
     () =>
       all.filter((o) => {
         if (o.month !== month) return false
-        if (filter === 'wh' && !(o.wh_qty > 0)) return false
+        if (filter === 'whin' && !(o.wh_qty > 0)) return false
         if (filter === 'rev' && !(o.broken_qty > 0)) return false
-        if (filter === 'open' && !(o.broken_qty > 0 && !o.broken_resolved)) return false
+        if (filter === 'wh' && !(o.broken_wh > 0)) return false
+        if (filter === 'vendor' && !(o.broken_vendor > 0)) return false
+        if (filter === 'rr' && !(o.broken_rr > 0)) return false
         if (!dq) return true
         return [o.po_buyer, o.buyer, o.so_sap].some((v) => String(v).toLowerCase().includes(dq))
       }),
@@ -41,8 +43,8 @@ export default function RevisiWH() {
     <>
       <div className="page-head">
         <div>
-          <h1>Revisi</h1>
-          <Hint>Revisi = kaca yang pecah. Saat revisi diisi, qty WH berkurang (sisa PO bertambah). Klik centang jika sudah teratasi: qty WH bertambah kembali sebesar qty revisi.</Hint>
+          <h1>Return Revisi</h1>
+          <Hint>Alur kaca revisi: WH → Vendor → RR → kembali ke QTY WH. Input qty revisi di kolom WH (qty WH berkurang). Klik pensil untuk mengubah data, klik centang ganda untuk memindahkan qty ke tahap berikut. Tidak bisa dikembalikan ke tahap sebelumnya.</Hint>
           <p className="muted">{monthLabel(month)}</p>
         </div>
         <div className="head-actions">
@@ -90,7 +92,14 @@ export default function RevisiWH() {
                   <th className="r">QTY</th>
                   <th className="r">WH</th>
                   <th className="r">Sisa</th>
-                  <th>Revisi<small className="th-sub">qty · tanggal · status</small></th>
+                  <th className="rr-th">
+                    <div className="rr-title">RETURN REVISI</div>
+                    <div className="rr-heads">
+                      <span>WH</span>
+                      <span>VENDOR</span>
+                      <span>RR</span>
+                    </div>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -103,7 +112,7 @@ export default function RevisiWH() {
                     <td className="r tnum">{o.wh_qty ? num(o.wh_qty) : <span className="muted">-</span>}</td>
                     <td className="r tnum">{num(Math.max(0, o.qty - o.wh_qty))}</td>
                     <td>
-                      <BrokenCell order={o} onEdit={setTarget} />
+                      <BrokenCell order={o} />
                     </td>
                   </tr>
                 ))}
@@ -121,7 +130,6 @@ export default function RevisiWH() {
           </div>
         </div>
       )}
-      {target && <BrokenModal order={target} onClose={() => setTarget(null)} />}
     </>
   )
 }

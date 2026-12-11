@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlarmClock, Boxes, CheckCircle2, ClipboardCheck, PackageCheck, Sigma, Upload as UploadIcon } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
@@ -60,7 +60,7 @@ function buildMonths(orders, today) {
     m.items.sort(byUrgency)
     const top = m.items[0]
     const open = m.items.filter((x) => x.u.rank < 6)
-    return { ...m, u: top.u, revOpen: m.items.reduce((t, x) => t + (x.o.broken_qty > 0 && !x.o.broken_resolved ? x.o.broken_qty : 0), 0), open: open.length, nearest: open.find((x) => x.o.sched)?.o.sched || '' }
+    return { ...m, u: top.u, revOpen: m.items.reduce((t, x) => t + Math.max(0, (x.o.broken_qty || 0) - (x.o.broken_done || 0)), 0), open: open.length, nearest: open.find((x) => x.o.sched)?.o.sched || '' }
   })
   return list.sort((a, b) => a.u.rank - b.u.rank || (a.nearest || '9').localeCompare(b.nearest || '9') || b.month.localeCompare(a.month))
 }
@@ -82,7 +82,7 @@ function MonthDetail({ m }) {
     <div className="mdet">
         <p className="muted tnum">
           {num(m.items.length)} PO · diterima {num(m.wh)} / {num(m.qty)} ({pct(m.wh, m.qty)}%) · {num(m.open)} belum penuh
-          {m.revOpen > 0 && <> · revisi belum teratasi {num(m.revOpen)}</>}
+          {m.revOpen > 0 && <> · revisi belum kembali ke WH {num(m.revOpen)}</>}
         </p>
         {groups.map((g) => (
           <section key={g.buyer} className="mdet-group">
@@ -112,10 +112,9 @@ function MonthDetail({ m }) {
                   <span className={`urg ${u.tone}`}>{u.label}</span>
                   {o.broken_qty > 0 && (
                     <div className="mdet-rev tnum">
-                      <span className={o.broken_resolved ? 'done' : ''}>
-                        Revisi {num(o.broken_qty)}
-                        {o.broken_date ? ` · ${fmtDate(o.broken_date)}` : ''}
-                        {o.broken_resolved ? ' · Teratasi' : ' · Belum teratasi'}
+                      <span className={o.broken_qty - o.broken_done <= 0 ? 'done' : ''}>
+                        Revisi {num(o.broken_qty)} · WH {num(o.broken_wh)} · Vendor {num(o.broken_vendor)} · RR {num(o.broken_rr)}
+                        {o.broken_done > 0 ? ` · Kembali ${num(o.broken_done)}` : ''}
                       </span>
                     </div>
                   )}
@@ -153,6 +152,32 @@ export default function Dashboard() {
 
   const monthRows = useMemo(() => buildMonths(orders, todayISO()), [orders])
   const cur = monthRows.find((m) => m.month === month)
+
+  // Geser ke samping (tanpa scrollbar): slide 0 = Progres PO, slide 1 = Return Revisi
+  const railRef = useRef(null)
+  const slideRefs = useRef([])
+  const [slide, setSlide] = useState(0)
+  const [railH, setRailH] = useState(null)
+  const revOut = useMemo(
+    () => orders.filter((o) => o.month === month).reduce((t, o) => t + (o.broken_wh || 0) + (o.broken_vendor || 0) + (o.broken_rr || 0), 0),
+    [orders, month],
+  )
+  const goSlide = useCallback((i) => {
+    const el = railRef.current
+    if (el) el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' })
+  }, [])
+  const onRailScroll = useCallback(() => {
+    const el = railRef.current
+    if (el) setSlide(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)))
+  }, [])
+  useEffect(() => {
+    const el = slideRefs.current[slide]
+    if (!el || typeof ResizeObserver === 'undefined') return undefined
+    const ro = new ResizeObserver(() => setRailH(el.offsetHeight))
+    ro.observe(el)
+    setRailH(el.offsetHeight)
+    return () => ro.disconnect()
+  }, [slide, loading])
 
   const head = (
     <div className="page-head">
@@ -204,10 +229,19 @@ export default function Dashboard() {
         )}
       </section>
 
-      <section className="card rise" style={{ '--i': 4 }} aria-label="Monitoring revisi">
-        <InfoKacaPanel />
-      </section>
-
+      <section className="rail-wrap" aria-label="Progres PO dan Return Revisi">
+        <div className="rail-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={slide === 0} className={`rail-tab ${slide === 0 ? 'on' : ''}`} onClick={() => goSlide(0)}>
+            Progres PO
+          </button>
+          <button type="button" role="tab" aria-selected={slide === 1} className={`rail-tab ${slide === 1 ? 'on' : ''}`} onClick={() => goSlide(1)}>
+            Return Revisi
+            {loading ? <Skeleton w={22} h={16} className="rail-badge-skel" /> : revOut > 0 && <span className="rail-badge tnum">{num(revOut)}</span>}
+          </button>
+          <span className="rail-hint muted">Geser ke samping untuk berpindah</span>
+        </div>
+        <div className="dash-rail" ref={railRef} onScroll={onRailScroll} style={{ height: railH ?? undefined }}>
+          <div className="dash-slide" ref={(el) => (slideRefs.current[0] = el)}>
       <section className="split">
         <div className="card rise" style={{ '--i': 4 }}>
           <h2>Progres {monthLabel(month)}</h2>
@@ -267,6 +301,18 @@ export default function Dashboard() {
           ) : (
             <p className="muted">Belum ada qty yang diinput warehouse bulan ini.</p>
           )}
+        </div>
+      </section>
+          </div>
+          <div className="dash-slide" ref={(el) => (slideRefs.current[1] = el)}>
+      <section className="card rise" style={{ '--i': 6 }} aria-label="Monitoring Return Revisi">
+        <InfoKacaPanel />
+      </section>
+          </div>
+        </div>
+        <div className="rail-dots" aria-hidden="true">
+          <span className={slide === 0 ? 'on' : ''} />
+          <span className={slide === 1 ? 'on' : ''} />
         </div>
       </section>
     </>

@@ -102,8 +102,16 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
     }
     return { error: r.error }
   }
-  const resolveBroken = async (id, done) => {
-    const r = await act('resolveBroken', { id, done, date: todayISO() })
+  const moveBroken = async (id, from, qty, date, note) => {
+    const r = await act('moveBroken', { id, from, qty, date, note })
+    if (r.ok) {
+      patchOrder(r.data.order)
+      return { ok: true }
+    }
+    return { error: r.error }
+  }
+  const noteBroken = async (id, stage, date, note) => {
+    const r = await act('noteBroken', { id, stage, date, note })
     if (r.ok) {
       patchOrder(r.data.order)
       return { ok: true }
@@ -187,7 +195,7 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
     orders: data.orders, logs: data.logs, loading, error, clearError: () => setError(''), refresh,
     months, month: effectiveMonth, setMonth,
     toasts, toast,
-    setWh, setBroken, resolveBroken, downloadTemplate, importRows, updateOrder, addOrder, removeOrders, removeMonth, removeLogs,
+    setWh, setBroken, moveBroken, noteBroken, downloadTemplate, importRows, updateOrder, addOrder, removeOrders, removeMonth, removeLogs,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

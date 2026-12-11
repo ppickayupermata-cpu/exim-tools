@@ -4,15 +4,6 @@ import { ChevronDown, LogOut, Menu, X } from 'lucide-react'
 import { useApp } from './AppContext.jsx'
 import { GROUPS } from '../projects.js'
 
-const isMobile = () => window.matchMedia('(max-width: 768px)').matches
-const readCollapsed = () => {
-  try {
-    return localStorage.getItem('app.nav') === 'closed'
-  } catch {
-    return false
-  }
-}
-
 function Brand() {
   return (
     <div className="brand">
@@ -23,38 +14,21 @@ function Brand() {
 }
 
 export default function Layout({ onLogout }) {
-  const [drawer, setDrawer] = useState(false) // HP: menu geser
-  const [collapsed, setCollapsed] = useState(readCollapsed) // desktop: sidebar disembunyikan
+  const [drawer, setDrawer] = useState(false) // menu geser (overlay) di semua ukuran layar, tidak menggeser layout
   const [openGroups, setOpenGroups] = useState({})
   const { pathname } = useLocation()
   const { toasts, user, role, error, clearError } = useApp()
 
-  const toggleNav = () => {
-    if (isMobile()) return setDrawer((v) => !v)
-    setCollapsed((v) => {
-      try {
-        localStorage.setItem('app.nav', v ? 'open' : 'closed')
-      } catch {
-        /* penyimpanan tidak tersedia */
-      }
-      return !v
-    })
-  }
+  const toggleNav = () => setDrawer((v) => !v)
 
   useEffect(() => setDrawer(false), [pathname])
-  // kunci scroll halaman saat menu geser terbuka di HP; tutup bila layar melebar
+  // kunci scroll halaman saat menu overlay terbuka
   useEffect(() => {
     document.body.style.overflow = drawer ? 'hidden' : ''
     return () => {
       document.body.style.overflow = ''
     }
   }, [drawer])
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 768px)')
-    const on = () => !mq.matches && setDrawer(false)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [])
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && setDrawer(false)
     window.addEventListener('keydown', onKey)
@@ -67,7 +41,7 @@ export default function Layout({ onLogout }) {
   const current = active?.items.find((i) => pathname === (i.path ? `${active.base}/${i.path}` : active.base))
 
   return (
-    <div className={`shell ${collapsed ? 'nav-closed' : ''}`}>
+    <div className="shell">
       <div className={`overlay ${drawer ? 'show' : ''}`} onClick={() => setDrawer(false)} />
       <aside className={`sidebar ${drawer ? 'is-open' : ''}`} aria-label="Menu utama">
         <div className="sidebar-head">
@@ -114,7 +88,7 @@ export default function Layout({ onLogout }) {
 
       <div className="content-col">
         <header className="topbar">
-          <button className="icon-btn" onClick={toggleNav} aria-label="Buka atau sembunyikan menu" aria-expanded={drawer || !collapsed} title="Menu">
+          <button className="icon-btn" onClick={toggleNav} aria-label="Buka atau sembunyikan menu" aria-expanded={drawer} title="Menu">
             <Menu size={22} />
           </button>
           <span className="crumb">

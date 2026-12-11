@@ -1,5 +1,12 @@
 import * as XLSX from 'xlsx'
 
+// Ubah satu order dari aplikasi menjadi baris untuk exportOrdersXlsx.
+export const orderToRow = (o) => ({
+  po: o.po_buyer, buyer: o.buyer, so: o.so_sap, month: o.month, qty: o.qty, wh: o.wh_qty, sisa: Math.max(0, o.qty - o.wh_qty), sched: o.sched,
+  pecah: o.broken_qty || 0, rWh: o.broken_wh || 0, rVendor: o.broken_vendor || 0, rRr: o.broken_rr || 0, rDone: o.broken_done || 0,
+  pecahDate: o.broken_date || '', pecahNote: o.broken_note || '',
+})
+
 // Unduh daftar PO (hasil filter) sebagai file .xlsx. Kolom mengikuti tabel di aplikasi.
 export function exportOrdersXlsx(list, fileName) {
   const data = list.map((o, i) => ({
@@ -11,10 +18,10 @@ export function exportOrdersXlsx(list, fileName) {
     QTY: o.qty,
     ...(o.wh !== undefined ? { WH: o.wh, SISA: o.sisa } : {}),
     'SCHEDULE ABE': o.sched || '',
-    ...(o.pecah !== undefined ? { REVISI: o.pecah, 'TGL REVISI': o.pecahDate, 'KET REVISI': o.pecahNote } : {}),
+    ...(o.pecah !== undefined ? { 'TOTAL REVISI': o.pecah, 'DI WH': o.rWh, 'DI VENDOR': o.rVendor, 'DI RR': o.rRr, 'KEMBALI KE WH': o.rDone, 'TGL REVISI': o.pecahDate, 'KET REVISI': o.pecahNote } : {}),
   }))
   const ws = XLSX.utils.json_to_sheet(data)
-  ws['!cols'] = [{ wch: 5 }, { wch: 16 }, { wch: 10 }, { wch: 16 }, { wch: 10 }, { wch: 8 }, ...(list[0]?.wh !== undefined ? [{ wch: 8 }, { wch: 8 }] : []), { wch: 14 }, ...(list[0]?.pecah !== undefined ? [{ wch: 9 }, { wch: 13 }, { wch: 24 }] : [])]
+  ws['!cols'] = [{ wch: 5 }, { wch: 16 }, { wch: 10 }, { wch: 16 }, { wch: 10 }, { wch: 8 }, ...(list[0]?.wh !== undefined ? [{ wch: 8 }, { wch: 8 }] : []), { wch: 14 }, ...(list[0]?.pecah !== undefined ? [{ wch: 12 }, { wch: 8 }, { wch: 10 }, { wch: 8 }, { wch: 14 }, { wch: 13 }, { wch: 24 }] : [])]
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, 'Filtered')
   XLSX.writeFile(wb, fileName)

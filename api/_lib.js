@@ -54,6 +54,15 @@ export function ensureDb() {
           updated_at timestamptz not null default now()
         )`,
         db`alter table broken_glass add column if not exists resolved_at date`,
+        db`alter table broken_glass add column if not exists s_vendor integer not null default 0`,
+        db`alter table broken_glass add column if not exists v_date date`,
+        db`alter table broken_glass add column if not exists v_note text not null default ''`,
+        db`alter table broken_glass add column if not exists s_rr integer not null default 0`,
+        db`alter table broken_glass add column if not exists rr_date date`,
+        db`alter table broken_glass add column if not exists rr_note text not null default ''`,
+        db`alter table broken_glass add column if not exists s_done integer not null default 0`,
+        // data lama: revisi yang sudah "teratasi" = sudah kembali ke WH (qty WH sudah dipulihkan saat itu)
+        db`update broken_glass set s_done = qty where resolved_at is not null and s_done = 0 and s_vendor = 0 and s_rr = 0`,
         db`create table if not exists logs (
           id text primary key,
           at timestamptz not null default now(),
@@ -122,6 +131,29 @@ export function verifyToken(req) {
 }
 
 // ---------- baca semua data ----------
+// Kolom tabel broken_glass (return revisi: WH -> Vendor -> RR -> kembali ke QTY WH).
+// qty = total revisi; posisi di WH = qty - s_vendor - s_rr - s_done.
+export const BG_COLS = "qty, to_char(date, 'YYYY-MM-DD') as date, note, s_vendor, to_char(v_date, 'YYYY-MM-DD') as v_date, v_note, s_rr, to_char(rr_date, 'YYYY-MM-DD') as rr_date, rr_note, s_done, to_char(resolved_at, 'YYYY-MM-DD') as resolved_at"
+export function brokenFields(b) {
+  if (!b) {
+    return { broken_qty: 0, broken_wh: 0, broken_date: null, broken_note: '', broken_vendor: 0, broken_vendor_date: null, broken_vendor_note: '', broken_rr: 0, broken_rr_date: null, broken_rr_note: '', broken_done: 0, broken_resolved: null }
+  }
+  return {
+    broken_qty: b.qty,
+    broken_wh: b.qty - b.s_vendor - b.s_rr - b.s_done,
+    broken_date: b.date,
+    broken_note: b.note,
+    broken_vendor: b.s_vendor,
+    broken_vendor_date: b.v_date,
+    broken_vendor_note: b.v_note,
+    broken_rr: b.s_rr,
+    broken_rr_date: b.rr_date,
+    broken_rr_note: b.rr_note,
+    broken_done: b.s_done,
+    broken_resolved: b.resolved_at,
+  }
+}
+
 // Data revisi (kaca pecah) bisa dilihat semua role; yang boleh mengubahnya hanya Warehouse.
 export async function loadAll() {
   const db = getSql()
@@ -131,19 +163,13 @@ export async function loadAll() {
     seeBroken
       ? db`select id, at, type, actor, detail from logs order by at desc limit 500`
       : db`select id, at, type, actor, detail from logs where type <> 'broken' order by at desc limit 500`,
-    seeBroken ? db`select order_id, qty, to_char(date, 'YYYY-MM-DD') as date, note, to_char(resolved_at, 'YYYY-MM-DD') as resolved_at from broken_glass` : Promise.resolve([]),
+    seeBroken ? db.query(`select order_id, ${BG_COLS} from broken_glass`) : Promise.resolve([]),
   ])
   const bmap = new Map(br.map((x) => [Number(x.order_id), x]))
   return {
     orders: o.map((x) => {
       const r = { ...x, id: Number(x.id) }
-      if (seeBroken) {
-        const b = bmap.get(r.id)
-        r.broken_qty = b ? b.qty : 0
-        r.broken_date = b ? b.date : null
-        r.broken_note = b ? b.note : ''
-        r.broken_resolved = b ? b.resolved_at : null
-      }
+      if (seeBroken) Object.assign(r, brokenFields(bmap.get(r.id)))
       return r
     }),
     logs: l.map((x) => ({ id: x.id, at: x.at, type: x.type, by: x.actor, detail: x.detail })),

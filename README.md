@@ -10,7 +10,7 @@ Sistem mengikuti contoh clone-excel-web: login + role dari ENV, token HMAC 12 ja
 | exim | ya | tidak | ya | ya | ya |
 | readonly | ya | tidak | tidak | tidak | tidak |
 
-Role **exim** punya hak yang sama dengan ppic. Data **revisi** (kaca yang pecah) bisa dilihat semua role (Data PO dan kartu Dashboard), tetapi hanya **warehouse** yang menginputnya, di menu *Revisi*. Qty revisi otomatis mengurangi qty WH (sisa PO bertambah); saat ditandai **teratasi**, qty WH ditambah kembali sebesar qty revisi (dibatalkan = dikurangi lagi). Koreksi total WH dilakukan ppic dan exim lewat kolom **WH** di menu *Edit Data* (menu Input WH hanya untuk warehouse, yang memakai Tambah dan Full). Data kaca pecah di tabel `broken_glass`. Isi `APP_USERS` dengan `"role":"exim"` untuk akun Exim.
+Role **exim** punya hak yang sama dengan ppic. Data **Return Revisi** (kaca yang pecah) bisa dilihat semua role (Data PO dan kartu Dashboard), tetapi hanya **warehouse** yang menginputnya, di menu *Return Revisi*. Alurnya WH → Vendor → RR → kembali ke QTY WH dan tidak bisa mundur: qty revisi di kolom WH mengurangi qty WH (sisa PO bertambah), perpindahan WH → Vendor → RR tidak mengubah qty WH, dan saat RR di-update ke WH qty WH ditambah kembali (sisa berkurang). Koreksi total WH dilakukan ppic dan exim lewat kolom **WH** di menu *Edit Data* (menu Input WH hanya untuk warehouse, yang memakai Tambah dan Full). Data di tabel `broken_glass`. Isi `APP_USERS` dengan `"role":"exim"` untuk akun Exim.
 
 ## Menjalankan
 1. `npm install`

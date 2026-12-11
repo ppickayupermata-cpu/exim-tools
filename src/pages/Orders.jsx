@@ -5,7 +5,7 @@ import { useApp } from '../components/AppContext.jsx'
 import BrokenCell from '../components/BrokenCell.jsx'
 import { Empty, MonthNav, SkeletonRows, StatusCell } from '../components/ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
-import { exportOrdersXlsx } from '../lib/exportExcel.js'
+import { exportOrdersXlsx, orderToRow } from '../lib/exportExcel.js'
 import { fmtDate, isLate, monthLabel, num, statusOf, todayISO } from '../lib/format.js'
 
 const FILTERS = [
@@ -57,7 +57,7 @@ export default function Orders() {
               className="btn ghost"
               onClick={() =>
                 exportOrdersXlsx(
-                  orders.map((o) => ({ po: o.po_buyer, buyer: o.buyer, so: o.so_sap, month: o.month, qty: o.qty, wh: o.wh_qty, sisa: Math.max(0, o.qty - o.wh_qty), sched: o.sched, pecah: o.broken_qty || 0, pecahDate: o.broken_date || '', pecahNote: o.broken_note || '' })),
+                  orders.map(orderToRow),
                   `data-po-${global ? 'pencarian' : month}.xlsx`,
                 )
               }
@@ -128,7 +128,14 @@ export default function Orders() {
                   <th className="r">Sisa</th>
                   <th>SCHEDULE ABE</th>
                   <th>Status</th>
-                  <th>Revisi</th>
+                  <th className="rr-th">
+                    <div className="rr-title">RETURN REVISI</div>
+                    <div className="rr-heads">
+                      <span>WH</span>
+                      <span>VENDOR</span>
+                      <span>RR</span>
+                    </div>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -160,7 +167,7 @@ export default function Orders() {
                   <td className="r tnum">{num(totalSisa)}</td>
                   <td />
                   <td />
-                  <td className="tnum">{num(totalBroken)}</td>
+                  <td className="tnum">{num(totalBroken)} revisi</td>
                 </tr>
               </tfoot>
             </table>

@@ -135,7 +135,11 @@ export function Modal({ title, onClose, children, tone }) {
     ref.current?.focus()
     const onKey = (e) => e.key === 'Escape' && closeRef.current()
     window.addEventListener('keydown', onKey)
+    // kunci scroll halaman di belakang selama alert terbuka (agar yang bergulir adalah isi alert)
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
     return () => {
+      document.body.style.overflow = prevOverflow
       window.removeEventListener('keydown', onKey)
       if (prev && prev !== document.body && document.contains(prev)) prev.focus?.()
     }
