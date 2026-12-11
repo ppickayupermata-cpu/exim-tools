@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Download, Search, SearchX } from 'lucide-react'
+import { Download, Search, SearchX, X } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
 import BrokenCell from '../components/BrokenCell.jsx'
 import { Empty, MonthNav, SkeletonRows, StatusCell } from '../components/ui.jsx'
@@ -16,12 +16,24 @@ const FILTERS = [
   { id: 'late', label: 'Telat' },
 ]
 
+const NEW_MS = 24 * 60 * 60 * 1000 // label "Baru" hilang sendiri setelah 24 jam
+const DISMISS_KEY = 'app.newpo.dismissed'
+const readDismissed = () => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(DISMISS_KEY) || '[]'))
+  } catch {
+    return new Set()
+  }
+}
+// urutan terlama -> terbaru (yang terbaru di paling bawah)
+const byNewest = (a, b) => (Date.parse(a.created_at) || 0) - (Date.parse(b.created_at) || 0) || a.id - b.id
 
 export default function Orders() {
   const { orders: all, months, month, loading, role } = useApp()
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('')
   const [allMonths, setAllMonths] = useState(false)
+  const [dismissed, setDismissed] = useState(readDismissed)
   const dq = useDebounced(q, 150).trim().toLowerCase()
   const global = allMonths && dq.length > 0
   const today = todayISO()
@@ -35,13 +47,28 @@ export default function Orders() {
         } else if (status && statusOf(o) !== status && !(status === 'partial' && statusOf(o) === 'over')) return false
         if (!dq) return true
         return [o.po_buyer, o.buyer, o.so_sap].some((v) => String(v).toLowerCase().includes(dq))
-      }),
+      }).sort(byNewest),
     [all, month, dq, status, global, today],
   )
   const totalQty = orders.reduce((s, o) => s + o.qty, 0)
   const totalWh = orders.reduce((s, o) => s + Math.min(o.wh_qty, o.qty), 0)
   const totalSisa = orders.reduce((s, o) => s + Math.max(0, o.qty - o.wh_qty), 0)
   const totalBroken = orders.reduce((s, o) => s + (o.broken_qty || 0), 0)
+  const nowMs = Date.now()
+  const isNew = (o) => {
+    const t = Date.parse(o.created_at)
+    return Number.isFinite(t) && nowMs - t < NEW_MS && !dismissed.has(o.id)
+  }
+  const dismissNew = (id) =>
+    setDismissed((prev) => {
+      const next = new Set(prev).add(id)
+      try {
+        localStorage.setItem(DISMISS_KEY, JSON.stringify([...next].slice(-500)))
+      } catch {
+        /* penyimpanan tidak tersedia */
+      }
+      return next
+    })
   const isClose = (o) => o.qty > 0 && o.wh_qty === o.qty
 
   return (
@@ -49,7 +76,7 @@ export default function Orders() {
       <div className="page-head">
         <div>
           <h1>Data PO</h1>
-          <p className="muted">{global ? 'Hasil pencarian di semua bulan' : monthLabel(month)}</p>
+          <p className="muted">{global ? 'Hasil pencarian di semua bulan' : monthLabel(month)} · terbaru di paling bawah</p>
         </div>
         <div className="head-actions">
           {orders.length > 0 && (
@@ -142,7 +169,17 @@ export default function Orders() {
                 {orders.map((o, i) => (
                   <tr key={o.id} className={isClose(o) ? 'row-close' : isLate(o, today) ? 'row-late' : ''}>
                     <td className="muted hide-sm">{i + 1}</td>
-                    <td className="tnum">{o.po_buyer}</td>
+                    <td className="tnum">
+                      {o.po_buyer}
+                      {isNew(o) && (
+                        <span className="new-badge" title="PO baru (24 jam terakhir)">
+                          Baru
+                          <button type="button" onClick={() => dismissNew(o.id)} aria-label={`Tutup label baru PO ${o.po_buyer}`}>
+                            <X size={12} aria-hidden="true" />
+                          </button>
+                        </span>
+                      )}
+                    </td>
                     <td>{o.buyer || '-'}</td>
                     <td className="tnum">{o.so_sap}</td>
                     {global && <td>{monthLabel(o.month)}</td>}

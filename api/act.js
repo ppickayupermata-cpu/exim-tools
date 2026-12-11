@@ -6,7 +6,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const ids = (a) => JSON.stringify((Array.isArray(a) ? a : []).slice(0, 5000).map(String))
 const n = (v) => Number(v).toLocaleString('id-ID')
 const okDate = (v) => (typeof v === 'string' && DATE_RE.test(v) && !Number.isNaN(Date.parse(v)) ? v : null)
-const OCOLS = "o.id, o.po_buyer, o.buyer, o.so_sap, o.qty, o.month, o.sheet, o.wh_qty, o.wh_updated_at, o.wh_by, to_char(o.sched, 'YYYY-MM-DD') as sched"
+const OCOLS = "o.created_at, o.id, o.po_buyer, o.buyer, o.so_sap, o.qty, o.month, o.sheet, o.wh_qty, o.wh_updated_at, o.wh_by, to_char(o.sched, 'YYYY-MM-DD') as sched"
 const num = (o) => ({ ...o, id: Number(o.id) })
 
 // Semua perubahan data lewat sini; hak akses dicek di server berdasarkan token login.
@@ -63,7 +63,7 @@ export default async function handler(req, res) {
       case 'setWh': { // input qty warehouse. mode: add (tambah ke WH) | set (koreksi total WH) | full (samakan dengan QTY)
         const id = Number(b.id)
         const mode = b.mode
-        if (mode === 'set' ? !role.whEdit : !role.wh) return forbid() // Edit total = PPIC/Exim; Tambah & Full = Warehouse
+        if (mode === 'set' ? !role.whEdit : !role.wh) return forbid() // Edit total = Warehouse SVP; Tambah & Full = Warehouse & Warehouse SVP
         const value = Math.round(Number(b.qty))
         if (!Number.isInteger(id)) return send(res, 400, { error: 'id tidak valid.' })
         if (!['add', 'set', 'full'].includes(mode)) return send(res, 400, { error: 'Mode tidak valid.' })

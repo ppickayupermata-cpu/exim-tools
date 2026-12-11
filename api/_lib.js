@@ -159,7 +159,7 @@ export async function loadAll() {
   const db = getSql()
   const seeBroken = true
   const [o, l, br] = await Promise.all([
-    db`select id, po_buyer, buyer, so_sap, qty, month, sheet, wh_qty, wh_updated_at, wh_by, to_char(sched, 'YYYY-MM-DD') as sched from orders order by month, seq, id`,
+    db`select id, po_buyer, buyer, so_sap, qty, month, sheet, wh_qty, wh_updated_at, wh_by, to_char(sched, 'YYYY-MM-DD') as sched, created_at from orders order by month, seq, id`,
     seeBroken
       ? db`select id, at, type, actor, detail from logs order by at desc limit 500`
       : db`select id, at, type, actor, detail from logs where type <> 'broken' order by at desc limit 500`,

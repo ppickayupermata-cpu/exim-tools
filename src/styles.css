@@ -716,10 +716,20 @@ section.card > .info-sum .card { box-shadow: none; border: 1px solid var(--surfa
 .rail-hint { margin-left: auto; font-size: 0.78rem; }
 .dash-rail { display: flex; align-items: flex-start; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scroll-behavior: smooth; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; transition: height 0.25s ease-out; }
 .dash-rail::-webkit-scrollbar { display: none; }
-.dash-slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; box-sizing: border-box; }
+.dash-slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; box-sizing: border-box; }
 .dash-slide > section, .dash-slide > .split { margin: 0; }
 .rail-dots { display: flex; justify-content: center; gap: 8px; margin-top: 10px; }
 .rail-dots span { width: 8px; height: 8px; border-radius: 99px; background: #c9d0d6; transition: width 0.2s, background 0.2s; }
 .rail-dots span.on { width: 22px; background: var(--ink); }
 @media (max-width: 720px) { .rail-hint { display: none; } .rail-tab { padding: 7px 12px; } }
 @media (prefers-reduced-motion: reduce) { .dash-rail { scroll-behavior: auto; transition: none; } }
+
+/* tinggi area geser tetap (tidak melompat saat berpindah slide) */
+.dash-rail { align-items: stretch; transition: none; }
+.rail-dots { display: none; }
+
+/* ---------- Label "Baru" pada Data PO ---------- */
+.new-badge { display: inline-flex; align-items: center; gap: 2px; margin-left: 8px; padding: 1px 2px 1px 8px; border-radius: 99px; background: #1b7a38; color: #fff; font-size: 0.7rem; font-weight: 700; line-height: 1.5; vertical-align: middle; white-space: nowrap; }
+.new-badge button { all: unset; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; cursor: pointer; }
+.new-badge button:hover, .new-badge button:focus-visible { background: rgba(255, 255, 255, 0.25); }
+.new-badge button:focus-visible { outline: 2px solid #fff; outline-offset: 0; }

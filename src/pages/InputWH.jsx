@@ -171,7 +171,7 @@ export default function InputWH() {
           <h1>Input WH</h1>
           <Hint>
             {role.wh
-              ? 'Ketik qty lalu pilih: Tambah = ditambahkan ke total WH (mis. 100 + 50 = 150, juga lewat Enter). Full = samakan dengan QTY. Revisi (kaca pecah) diinput di menu Revisi.'
+              ? `Ketik qty lalu pilih: Tambah = ditambahkan ke total WH (mis. 100 + 50 = 150, juga lewat Enter). ${role.whEdit ? 'Edit = total WH diganti menjadi angka yang diketik, untuk membetulkan salah input. ' : ''}Full = samakan dengan QTY. Revisi (kaca pecah) diinput di menu Return Revisi.`
               : 'Ketik qty lalu klik Edit untuk mengganti total WH menjadi angka yang diketik (membetulkan salah input). Penambahan qty dilakukan oleh Warehouse.'}
           </Hint>
         </div>

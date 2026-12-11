@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlarmClock, Boxes, CheckCircle2, ClipboardCheck, PackageCheck, Sigma, Upload as UploadIcon } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
@@ -157,7 +157,6 @@ export default function Dashboard() {
   const railRef = useRef(null)
   const slideRefs = useRef([])
   const [slide, setSlide] = useState(0)
-  const [railH, setRailH] = useState(null)
   const revOut = useMemo(
     () => orders.filter((o) => o.month === month).reduce((t, o) => t + (o.broken_wh || 0) + (o.broken_vendor || 0) + (o.broken_rr || 0), 0),
     [orders, month],
@@ -170,14 +169,6 @@ export default function Dashboard() {
     const el = railRef.current
     if (el) setSlide(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)))
   }, [])
-  useEffect(() => {
-    const el = slideRefs.current[slide]
-    if (!el || typeof ResizeObserver === 'undefined') return undefined
-    const ro = new ResizeObserver(() => setRailH(el.offsetHeight))
-    ro.observe(el)
-    setRailH(el.offsetHeight)
-    return () => ro.disconnect()
-  }, [slide, loading])
 
   const head = (
     <div className="page-head">
@@ -238,9 +229,9 @@ export default function Dashboard() {
             Return Revisi
             {loading ? <Skeleton w={22} h={16} className="rail-badge-skel" /> : revOut > 0 && <span className="rail-badge tnum">{num(revOut)}</span>}
           </button>
-          <span className="rail-hint muted">Geser ke samping untuk berpindah</span>
+          <span className="rail-hint muted">Pilih tab untuk berpindah</span>
         </div>
-        <div className="dash-rail" ref={railRef} onScroll={onRailScroll} style={{ height: railH ?? undefined }}>
+        <div className="dash-rail" ref={railRef} onScroll={onRailScroll}>
           <div className="dash-slide" ref={(el) => (slideRefs.current[0] = el)}>
       <section className="split">
         <div className="card rise" style={{ '--i': 4 }}>
@@ -309,10 +300,6 @@ export default function Dashboard() {
         <InfoKacaPanel />
       </section>
           </div>
-        </div>
-        <div className="rail-dots" aria-hidden="true">
-          <span className={slide === 0 ? 'on' : ''} />
-          <span className={slide === 1 ? 'on' : ''} />
         </div>
       </section>
     </>

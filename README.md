@@ -6,11 +6,12 @@ Sistem mengikuti contoh clone-excel-web: login + role dari ENV, token HMAC 12 ja
 | Role | Lihat data | Input WH | Upload Excel | Edit / tambah isi data | Hapus data / riwayat |
 |---|---|---|---|---|---|
 | ppic | ya | tidak | ya | ya | ya |
-| warehouse | ya | ya | tidak | tidak | tidak |
+| warehouse | ya | ya (Tambah, Full) | tidak | tidak | tidak |
+| whsvp (Warehouse SVP) | ya | ya (Tambah, Full, **Edit total WH**) | tidak | tidak | tidak |
 | exim | ya | tidak | ya | ya | ya |
 | readonly | ya | tidak | tidak | tidak | tidak |
 
-Role **exim** punya hak yang sama dengan ppic. Data **Return Revisi** (kaca yang pecah) bisa dilihat semua role (Data PO dan kartu Dashboard), tetapi hanya **warehouse** yang menginputnya, di menu *Return Revisi*. Alurnya WH → Vendor → RR → kembali ke QTY WH dan tidak bisa mundur: qty revisi di kolom WH mengurangi qty WH (sisa PO bertambah), perpindahan WH → Vendor → RR tidak mengubah qty WH, dan saat RR di-update ke WH qty WH ditambah kembali (sisa berkurang). Koreksi total WH dilakukan ppic dan exim lewat kolom **WH** di menu *Edit Data* (menu Input WH hanya untuk warehouse, yang memakai Tambah dan Full). Data di tabel `broken_glass`. Isi `APP_USERS` dengan `"role":"exim"` untuk akun Exim.
+Role **exim** punya hak yang sama dengan ppic. Data **Return Revisi** (kaca yang pecah) bisa dilihat semua role (Data PO dan kartu Dashboard), tetapi hanya **warehouse** yang menginputnya, di menu *Return Revisi*. Alurnya WH → Vendor → RR → kembali ke QTY WH dan tidak bisa mundur: qty revisi di kolom WH mengurangi qty WH (sisa PO bertambah), perpindahan WH → Vendor → RR tidak mengubah qty WH, dan saat RR di-update ke WH qty WH ditambah kembali (sisa berkurang). **Warehouse SVP** (role `whsvp`) adalah atasan warehouse: punya semua fitur warehouse (Tambah, Full, Return Revisi, ubah qty revisi) ditambah tombol **Edit** total WH di menu Input WH untuk membetulkan salah input. Warehouse biasa tidak punya tombol Edit, dan ppic/exim tidak lagi bisa mengoreksi qty WH. Data di tabel `broken_glass`. Isi `APP_USERS` dengan `"role":"exim"` untuk akun Exim dan `"role":"whsvp"` untuk akun Warehouse SVP.
 
 ## Menjalankan
 1. `npm install`

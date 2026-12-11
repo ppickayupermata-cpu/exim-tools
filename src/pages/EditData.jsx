@@ -215,7 +215,7 @@ export default function EditData() {
       <div className="page-head">
         <div>
           <h1>Edit Data</h1>
-          <Hint>Ubah NO. PO BUYER, BUYER, NO. SO SAP, QTY, SCHEDULE ABE, bulan, dan koreksi total qty WH bila ada salah input. Penambahan qty WH sehari-hari tetap dilakukan warehouse.</Hint>
+          <Hint>Ubah NO. PO BUYER, BUYER, NO. SO SAP, QTY, SCHEDULE ABE, dan bulan. Qty WH diinput warehouse; koreksinya dilakukan Warehouse SVP.</Hint>
         </div>
         <MonthNav />
       </div>
