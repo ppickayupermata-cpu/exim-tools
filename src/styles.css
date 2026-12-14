@@ -733,3 +733,16 @@ section.card > .info-sum .card { box-shadow: none; border: 1px solid var(--surfa
 .new-badge button { all: unset; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; cursor: pointer; }
 .new-badge button:hover, .new-badge button:focus-visible { background: rgba(255, 255, 255, 0.25); }
 .new-badge button:focus-visible { outline: 2px solid #fff; outline-offset: 0; }
+
+/* ---------- Data Rinci ---------- */
+.po-link { color: #1f4fb8; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+.po-link:hover, .po-link:focus-visible { text-decoration: underline; }
+.po-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.rinci-chip { padding: 0 7px; border-radius: 99px; background: #e1f4fb; color: #00709a; font-size: 0.68rem; font-weight: 700; line-height: 1.6; white-space: nowrap; }
+.rinci-meta { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 0; }
+.rinci-meta div { display: grid; gap: 2px; }
+.rinci-meta dt { font-size: 0.75rem; color: var(--muted); }
+.rinci-meta dd { margin: 0; font-weight: 700; }
+.rinci-ok { display: flex; align-items: center; gap: 8px; color: #17652f; background: #eaf6ec; padding: 10px 12px; border-radius: var(--r-sm); margin: 10px 0 0; }
+.rinci-warn { display: flex; align-items: flex-start; gap: 6px; color: #7a5600; background: #fff4dc; padding: 8px 10px; border-radius: var(--r-sm); }
+.rinci-preview { display: grid; gap: 10px; margin-top: 12px; }

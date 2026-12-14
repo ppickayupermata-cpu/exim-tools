@@ -45,6 +45,22 @@ export function ensureDb() {
         db`alter table orders add column if not exists close_qty integer not null default 0`,
         db`alter table orders add column if not exists close_date date`,
         db`create index if not exists orders_month_idx on orders (month, seq)`,
+        db`create table if not exists rinci (
+          id bigserial primary key,
+          po_buyer text not null,
+          so_sap text not null,
+          seq integer not null default 0,
+          kode text not null default '',
+          deskripsi text not null default '',
+          ket text not null default '',
+          qty numeric,
+          unit text not null default '',
+          tebal text not null default '',
+          lebar text not null default '',
+          tinggi text not null default '',
+          created_at timestamptz not null default now()
+        )`,
+        db`create index if not exists rinci_key_idx on rinci (po_buyer, so_sap, seq)`,
         db`create table if not exists broken_glass (
           order_id bigint primary key references orders(id) on delete cascade,
           qty integer not null check (qty > 0),
@@ -159,7 +175,7 @@ export async function loadAll() {
   const db = getSql()
   const seeBroken = true
   const [o, l, br] = await Promise.all([
-    db`select id, po_buyer, buyer, so_sap, qty, month, sheet, wh_qty, wh_updated_at, wh_by, to_char(sched, 'YYYY-MM-DD') as sched, created_at from orders order by month, seq, id`,
+    db`select id, po_buyer, buyer, so_sap, qty, month, sheet, wh_qty, wh_updated_at, wh_by, to_char(sched, 'YYYY-MM-DD') as sched, created_at, (select count(*) from rinci r where r.po_buyer = orders.po_buyer and r.so_sap = orders.so_sap)::int as rinci_count from orders order by month, seq, id`,
     seeBroken
       ? db`select id, at, type, actor, detail from logs order by at desc limit 500`
       : db`select id, at, type, actor, detail from logs where type <> 'broken' order by at desc limit 500`,

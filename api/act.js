@@ -1,5 +1,6 @@
 import { BG_COLS, brokenFields, ROLES, getSql, ensureDb, verifyToken, readBody, send, fail, clip, logQ } from './_lib.js'
 import { TEMPLATE_B64, TEMPLATE_NAME } from './_template.js'
+import { RINCI_TEMPLATE_B64, RINCI_TEMPLATE_NAME } from './_template_rinci.js'
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -87,6 +88,64 @@ export default async function handler(req, res) {
         const [cur] = await db.query(`select ${OCOLS} from orders o where o.id = $1`, [id])
         if (!cur) return send(res, 404, { error: 'Data tidak ditemukan.' })
         return send(res, 409, { error: 'Qty WH melebihi QTY.', code: 'OVER', order: num(cur), attempted: mode === 'add' ? cur.wh_qty + value : value })
+      }
+
+      case 'getTemplate': { // unduh template upload asli (hanya user yang boleh upload). kind: 'rinci' = template Data Rinci
+        if (!role.upload) return forbid()
+        if (b.kind === 'rinci') return send(res, 200, { ok: true, name: RINCI_TEMPLATE_NAME, b64: RINCI_TEMPLATE_B64 })
+        return send(res, 200, { ok: true, name: TEMPLATE_NAME, b64: TEMPLATE_B64 })
+      }
+
+      case 'importRinci': { // upload Data Rinci (PPIC/Exim). Dikelompokkan per NO. PO BUYER + NO. SO SAP; data lama pasangan yang sama diganti.
+        if (!role.upload) return forbid()
+        const list = Array.isArray(b.rows) ? b.rows.slice(0, 5000) : []
+        const idRe = /^\d{4,20}$/
+        const clean = list
+          .map((r, i) => ({
+            po: clip(String(r.po ?? ''), 40).trim(),
+            so: clip(String(r.so ?? ''), 40).trim(),
+            kode: clip(String(r.kode ?? ''), 80).trim(),
+            desk: clip(String(r.desk ?? ''), 200).trim(),
+            ket: clip(String(r.ket ?? ''), 200).trim(),
+            qty: r.qty === null || r.qty === undefined || r.qty === '' || !Number.isFinite(Number(r.qty)) ? null : Number(r.qty),
+            unit: clip(String(r.unit ?? ''), 20).trim(),
+            tebal: clip(String(r.tebal ?? ''), 20).trim(),
+            lebar: clip(String(r.lebar ?? ''), 20).trim(),
+            tinggi: clip(String(r.tinggi ?? ''), 20).trim(),
+            seq: i,
+          }))
+          .filter((r) => idRe.test(r.po) && idRe.test(r.so))
+        if (!clean.length) return send(res, 400, { error: 'Tidak ada baris valid (NO. PO BUYER dan NO. SO SAP wajib angka).' })
+        const keys = [...new Map(clean.map((r) => [`${r.po}|${r.so}`, r])).values()]
+        const kPo = keys.map((r) => r.po)
+        const kSo = keys.map((r) => r.so)
+        // hapus data lama pasangan PO+SO yang ada di file, lalu isi ulang (satu perintah, tidak setengah jalan)
+        await db.query(
+          `with del as (delete from rinci where (po_buyer, so_sap) in (select * from unnest($1::text[], $2::text[])) returning 1)
+           insert into rinci (po_buyer, so_sap, seq, kode, deskripsi, ket, qty, unit, tebal, lebar, tinggi)
+           select * from unnest($3::text[], $4::text[], $5::int[], $6::text[], $7::text[], $8::text[], $9::numeric[], $10::text[], $11::text[], $12::text[], $13::text[])`,
+          [
+            kPo, kSo,
+            clean.map((r) => r.po), clean.map((r) => r.so), clean.map((r) => r.seq), clean.map((r) => r.kode), clean.map((r) => r.desk),
+            clean.map((r) => r.ket), clean.map((r) => r.qty), clean.map((r) => r.unit), clean.map((r) => r.tebal), clean.map((r) => r.lebar), clean.map((r) => r.tinggi),
+          ],
+        )
+        const matched = await db.query('select po_buyer, so_sap from orders where (po_buyer, so_sap) in (select * from unnest($1::text[], $2::text[]))', [kPo, kSo])
+        const have = new Set(matched.map((m) => `${m.po_buyer}|${m.so_sap}`))
+        const unmatched = keys.filter((k) => !have.has(`${k.po}|${k.so}`)).map((k) => ({ po: k.po, so: k.so }))
+        await logQ(db, 'upload', user.username, `Data Rinci: ${n(clean.length)} baris untuk ${n(keys.length)} PO${unmatched.length ? ` (${n(unmatched.length)} belum ada di Data PO)` : ''}`)
+        return send(res, 200, { ok: true, rows: clean.length, groups: keys.length, matched: have.size, unmatched: unmatched.slice(0, 30), unmatchedCount: unmatched.length })
+      }
+
+      case 'getRinci': { // semua role yang login boleh melihat data rinci satu PO
+        const po = clip(String(b.po ?? ''), 40).trim()
+        const so = clip(String(b.so ?? ''), 40).trim()
+        if (!po || !so) return send(res, 400, { error: 'NO. PO BUYER dan NO. SO SAP wajib.' })
+        const rows = await db.query(
+          'select id, kode, deskripsi, ket, qty::float8 as qty, unit, tebal, lebar, tinggi from rinci where po_buyer = $1 and so_sap = $2 order by seq, id',
+          [po, so],
+        )
+        return send(res, 200, { ok: true, rows: rows.map((r) => ({ ...r, id: Number(r.id) })) })
       }
 
       case 'setBroken': { // Warehouse: qty revisi di kolom WH (kaca pecah). Mengurangi qty master WH; qty 0 = hapus. qty = qty yang berada di kolom WH.

@@ -118,8 +118,8 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
     }
     return { error: r.error }
   }
-  const downloadTemplate = async () => {
-    const r = await act('getTemplate')
+  const downloadTemplate = async (kind) => {
+    const r = await act('getTemplate', { kind })
     if (!r.ok) return { error: r.error }
     const bin = atob(r.data.b64)
     const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0))
@@ -132,6 +132,14 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
     a.remove()
     URL.revokeObjectURL(url)
     return { ok: true }
+  }
+  const getRinci = async (po, so) => {
+    const r = await act('getRinci', { po, so })
+    return r.ok ? { ok: true, rows: r.data.rows } : { error: r.error }
+  }
+  const importRinci = async (rows) => {
+    const r = await act('importRinci', { rows })
+    return r.ok ? { ok: true, ...r.data } : { error: r.error }
   }
   const importRows = async (rows, fileName) => {
     const r = await act('importRows', { rows, fileName })
@@ -195,7 +203,7 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
     orders: data.orders, logs: data.logs, loading, error, clearError: () => setError(''), refresh,
     months, month: effectiveMonth, setMonth,
     toasts, toast,
-    setWh, setBroken, moveBroken, noteBroken, downloadTemplate, importRows, updateOrder, addOrder, removeOrders, removeMonth, removeLogs,
+    setWh, setBroken, moveBroken, noteBroken, downloadTemplate, getRinci, importRinci, importRows, updateOrder, addOrder, removeOrders, removeMonth, removeLogs,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

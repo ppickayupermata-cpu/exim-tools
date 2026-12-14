@@ -29,7 +29,7 @@ const readDismissed = () => {
 const byNewest = (a, b) => (Date.parse(a.created_at) || 0) - (Date.parse(b.created_at) || 0) || a.id - b.id
 
 export default function Orders() {
-  const { orders: all, months, month, loading, role } = useApp()
+  const { orders: all, months, month, loading, role, user } = useApp()
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('')
   const [allMonths, setAllMonths] = useState(false)
@@ -54,6 +54,14 @@ export default function Orders() {
   const totalWh = orders.reduce((s, o) => s + Math.min(o.wh_qty, o.qty), 0)
   const totalSisa = orders.reduce((s, o) => s + Math.max(0, o.qty - o.wh_qty), 0)
   const totalBroken = orders.reduce((s, o) => s + (o.broken_qty || 0), 0)
+  // titip sesi login agar tab baru (Data Rinci) langsung terbuka tanpa login ulang
+  const handoff = () => {
+    try {
+      localStorage.setItem('kaca_handoff', JSON.stringify({ user, at: Date.now() }))
+    } catch {
+      /* penyimpanan tidak tersedia */
+    }
+  }
   const nowMs = Date.now()
   const isNew = (o) => {
     const t = Date.parse(o.created_at)
@@ -170,7 +178,22 @@ export default function Orders() {
                   <tr key={o.id} className={isClose(o) ? 'row-close' : isLate(o, today) ? 'row-late' : ''}>
                     <td className="muted hide-sm">{i + 1}</td>
                     <td className="tnum">
-                      {o.po_buyer}
+                      {o.rinci_count > 0 ? (
+                        <a
+                          className="po-link"
+                          href={`/kaca/rinci?po=${encodeURIComponent(o.po_buyer)}&so=${encodeURIComponent(o.so_sap)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onPointerDown={handoff}
+                          onClick={handoff}
+                          title={`Buka data rinci (${o.rinci_count} baris) di tab baru`}
+                        >
+                          {o.po_buyer}
+                          <span className="rinci-chip">Rinci {o.rinci_count}</span>
+                        </a>
+                      ) : (
+                        o.po_buyer
+                      )}
                       {isNew(o) && (
                         <span className="new-badge" title="PO baru (24 jam terakhir)">
                           Baru

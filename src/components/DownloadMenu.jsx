@@ -42,6 +42,19 @@ export default function DownloadMenu() {
             <FileDown size={16} aria-hidden="true" />
             <span>Template upload (file asli)</span>
           </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="dl-item"
+            onClick={async () => {
+              setOpen(false)
+              const r = await downloadTemplate('rinci')
+              if (r.error) toast(r.error, 'err')
+            }}
+          >
+            <FileDown size={16} aria-hidden="true" />
+            <span>Template Data Rinci (file asli)</span>
+          </button>
           <div className="dl-title">Data PO per bulan</div>
           {months.length === 0 && <p className="muted dl-empty">Belum ada data.</p>}
           {[...months].reverse().map((m) => (

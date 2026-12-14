@@ -11,9 +11,24 @@ export default async function handler(req, res) {
   try {
     let users = []
     try {
-      users = JSON.parse(process.env.APP_USERS || '[]')
-    } catch {
-      throw new PublicError('APP_USERS di server salah format (harus JSON).')
+      // toleran terhadap salah tempel: tanda petik pembungkus, tanda petik "pintar" dari chat/WhatsApp, spasi/baris baru
+      let raw = String(process.env.APP_USERS || '[]')
+        .replace(/[\u201C\u201D\u201E\u201F\u2033]/g, '"')
+        .replace(/[\u2018\u2019]/g, "'")
+        .trim()
+      if (/^'.*'$/s.test(raw)) raw = raw.slice(1, -1)
+      else if (/^".*"$/s.test(raw)) {
+        try {
+          const inner = JSON.parse(raw) // seluruh nilai dibungkus tanda petik ganda dengan \" di dalamnya
+          raw = typeof inner === 'string' ? inner : raw
+        } catch {
+          raw = raw.slice(1, -1)
+        }
+      }
+      users = JSON.parse(raw)
+      if (!Array.isArray(users)) throw new Error('bukan array')
+    } catch (e) {
+      throw new PublicError(`APP_USERS di server salah format (harus JSON satu baris berbentuk [{...},{...}]). Detail: ${String(e.message).slice(0, 120)}`)
     }
     if (!users.length) throw new PublicError('APP_USERS belum diatur di server.')
     const ip = String(req.headers?.['x-forwarded-for'] || req.socket?.remoteAddress || 'x').split(',')[0].trim()

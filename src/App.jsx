@@ -11,12 +11,21 @@ import Upload from './pages/Upload.jsx'
 import DeleteData from './pages/DeleteData.jsx'
 import EditData from './pages/EditData.jsx'
 import Riwayat from './pages/Riwayat.jsx'
+import Rinci from './pages/Rinci.jsx'
 
 export default function App() {
   const [user, setUserState] = useState(() => {
     try {
       const u = JSON.parse(sessionStorage.getItem('kaca_user'))
-      return u?.token ? u : null
+      if (u?.token) return u
+      // tab baru (mis. Data Rinci): ambil sesi yang dititipkan tab asal (berlaku <= 60 detik, langsung dihapus)
+      const h = JSON.parse(localStorage.getItem('kaca_handoff'))
+      localStorage.removeItem('kaca_handoff')
+      if (h?.user?.token && Date.now() - h.at < 60000) {
+        sessionStorage.setItem('kaca_user', JSON.stringify(h.user))
+        return h.user
+      }
+      return null
     } catch {
       return null
     }
@@ -43,6 +52,7 @@ export default function App() {
             <Route path="edit" element={<EditData />} />
             <Route path="hapus" element={<DeleteData />} />
             <Route path="riwayat" element={<Riwayat />} />
+            <Route path="rinci" element={<Rinci />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

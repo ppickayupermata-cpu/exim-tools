@@ -26,3 +26,25 @@ export function exportOrdersXlsx(list, fileName) {
   XLSX.utils.book_append_sheet(wb, ws, 'Filtered')
   XLSX.writeFile(wb, fileName)
 }
+
+// Unduh data rinci satu PO (semua kolom seperti di halaman Data Rinci).
+export function exportRinciXlsx(rows, po, so) {
+  const data = rows.map((r, i) => ({
+    NO: i + 1,
+    'NO. PO BUYER': po,
+    'NO. SO SAP': so,
+    'KODE MATERIAL': r.kode,
+    DESKRIPSI: r.deskripsi,
+    'KETERANGAN BUYER': r.ket,
+    QTY: r.qty,
+    SATUAN: r.unit,
+    TEBAL: r.tebal,
+    LEBAR: r.lebar,
+    TINGGI: r.tinggi,
+  }))
+  const ws = XLSX.utils.json_to_sheet(data)
+  ws['!cols'] = [{ wch: 5 }, { wch: 14 }, { wch: 14 }, { wch: 22 }, { wch: 44 }, { wch: 40 }, { wch: 8 }, { wch: 8 }, { wch: 8 }, { wch: 8 }, { wch: 8 }]
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, ws, 'Data Rinci')
+  XLSX.writeFile(wb, `data-rinci-${po}-${so}.xlsx`)
+}
