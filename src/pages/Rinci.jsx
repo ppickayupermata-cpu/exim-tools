@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { CheckCheck, Download, Eye, EyeOff, Pencil, Plus, Search, SearchX } from 'lucide-react'
+import { CheckCheck, Download, Eye, EyeOff, Pencil, Plus, Search, SearchX, Trash2 } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
-import { Empty, Skeleton, SkeletonRows } from '../components/ui.jsx'
+import { Empty, Skeleton, SkeletonRows, useConfirm } from '../components/ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
 import { exportRinciXlsx } from '../lib/exportExcel.js'
 import { fmtDate, num } from '../lib/format.js'
@@ -20,8 +20,8 @@ const COLS = [
   { key: 'tebal', label: 'Tebal', num: true },
   { key: 'lebar', label: 'Lebar', num: true },
   { key: 'tinggi', label: 'Tinggi', num: true },
-  { key: 'whq', label: 'Qty WH', num: true },
-  { key: 'sisa', label: 'Sisa', num: true },
+  { key: 'whq', label: 'Input WH', num: true },
+  { key: 'wh', label: 'WH', num: true },
 ]
 const readHidden = () => {
   try {
@@ -85,7 +85,10 @@ function WhCell({ row, canAdd, canEdit, onAct }) {
 export default function Rinci() {
   const [sp] = useSearchParams()
   const t = sp.get('t') || ''
-  const { orders, getRinci, setRinciWh, loading, role, toast } = useApp()
+  const { orders, getRinci, setRinciWh, deleteRinci, loading, role, toast } = useApp()
+  const { confirm, dialog } = useConfirm()
+  const [sel, setSel] = useState([])
+  const [delBusy, setDelBusy] = useState(false)
   const [data, setData] = useState(null) // { po, so, rows }
   const [err, setErr] = useState('')
   const [q, setQ] = useState('')
@@ -136,15 +139,28 @@ export default function Rinci() {
     return true
   }
 
+  async function removeRows(payload, text, done) {
+    const ok = await confirm({ title: text.title, message: text.message, confirmLabel: text.label, danger: true })
+    if (!ok) return
+    setDelBusy(true)
+    const r = await deleteRinci(payload)
+    setDelBusy(false)
+    if (!r.ok) return toast(r.error, 'err')
+    setData((d) => ({ ...d, rows: payload.mode === 'po' ? [] : d.rows.filter((x) => !payload.ids.includes(x.id)) }))
+    setSel([])
+    toast(done)
+  }
   const rows = data?.rows
   const shown = useMemo(() => (rows || []).filter((r) => !dq || [r.kode, r.deskripsi, r.ket].some((v) => String(v).toLowerCase().includes(dq))), [rows, dq])
   const visible = COLS.filter((c) => !hidden.has(c.key))
-  const sisaOf = (r) => (r.qty === null ? null : Math.max(0, r.qty - r.wh_qty))
   const totals = {
     qty: shown.reduce((s, r) => s + (r.qty || 0), 0),
-    whq: shown.reduce((s, r) => s + (r.wh_qty || 0), 0),
-    sisa: shown.reduce((s, r) => s + (sisaOf(r) || 0), 0),
+    wh: shown.reduce((s, r) => s + (r.wh_qty || 0), 0),
   }
+  const canDel = !!role.rinciDel
+  const pickedIds = sel.filter((id) => (rows || []).some((r) => r.id === id))
+  const toggleRow = (id) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
+  const allShownPicked = shown.length > 0 && shown.every((r) => pickedIds.includes(r.id))
   const cell = (c, r, i) => {
     switch (c.key) {
       case 'no': return <span className="muted">{i + 1}</span>
@@ -159,7 +175,7 @@ export default function Rinci() {
       case 'lebar': return r.lebar || '-'
       case 'tinggi': return r.tinggi || '-'
       case 'whq': return <WhCell row={r} canAdd={role.wh} canEdit={role.whEdit} onAct={act} />
-      case 'sisa': return sisaOf(r) === null ? '-' : <span className={sisaOf(r) > 0 ? 'sisa open' : 'sisa done'}>{num(sisaOf(r))}</span>
+      case 'wh': return <span className={r.wh_qty > 0 ? 'wh-val on' : 'wh-val'}>{num(r.wh_qty)}</span>
       default: return ''
     }
   }
@@ -214,6 +230,17 @@ export default function Rinci() {
         </div>
       </div>
 
+      {canDel && rows?.length > 0 && (
+        <div className="card toolbar" role="group" aria-label="Hapus data rinci">
+          <button className="btn danger" disabled={!pickedIds.length || delBusy} onClick={() => removeRows({ mode: 'row', ids: pickedIds }, { title: 'Hapus baris rinci terpilih?', message: `${num(pickedIds.length)} baris data rinci (beserta qty WH-nya) akan dihapus permanen.`, label: 'Hapus' }, `${num(pickedIds.length)} baris dihapus`)}>
+            <Trash2 size={17} aria-hidden="true" /> Hapus terpilih ({pickedIds.length})
+          </button>
+          <button className="btn ghost" disabled={delBusy} onClick={() => removeRows({ mode: 'po', t }, { title: 'Hapus semua data rinci PO ini?', message: `${num(rows.length)} baris data rinci PO ${data.po} beserta qty WH-nya akan dihapus permanen. PO di Data PO tetap ada.`, label: 'Hapus semua data rinci' }, 'Data rinci PO dihapus')}>
+            Hapus semua data rinci PO ini
+          </button>
+        </div>
+      )}
+
       {hidden.size > 0 && (
         <div className="col-hidden-bar" role="group" aria-label="Kolom yang disembunyikan">
           <span className="muted">Kolom disembunyikan:</span>
@@ -248,6 +275,11 @@ export default function Rinci() {
             <table>
               <thead>
                 <tr>
+                  {canDel && (
+                    <th className="sel-col">
+                      <input type="checkbox" checked={allShownPicked} onChange={() => setSel(allShownPicked ? [] : shown.map((r) => r.id))} aria-label="Pilih semua baris" />
+                    </th>
+                  )}
                   {visible.map((c) => (
                     <th key={c.key} className={c.num ? 'r' : ''}>
                       <span className="th-flex">
@@ -262,7 +294,12 @@ export default function Rinci() {
               </thead>
               <tbody>
                 {shown.map((r, i) => (
-                  <tr key={r.id}>
+                  <tr key={r.id} className={pickedIds.includes(r.id) ? 'picked' : ''}>
+                    {canDel && (
+                      <td className="sel-col">
+                        <input type="checkbox" checked={pickedIds.includes(r.id)} onChange={() => toggleRow(r.id)} aria-label={`Pilih baris ${i + 1}`} />
+                      </td>
+                    )}
                     {visible.map((c) => (
                       <td key={c.key} className={`${c.num ? 'r tnum' : ''} ${c.key === 'whq' ? 'rw-td' : ''}`}>
                         {cell(c, r, i)}
@@ -273,9 +310,10 @@ export default function Rinci() {
               </tbody>
               <tfoot>
                 <tr>
+                  {canDel && <td className="sel-col" />}
                   {visible.map((c, idx) => (
                     <td key={c.key} className={c.num ? 'r tnum' : ''}>
-                      {c.key === 'qty' || c.key === 'whq' || c.key === 'sisa' ? num(totals[c.key]) : idx === 0 ? `Total ${num(shown.length)} baris` : ''}
+                      {c.key === 'qty' || c.key === 'wh' ? num(totals[c.key]) : idx === 0 ? `Total ${num(shown.length)} baris` : ''}
                     </td>
                   ))}
                 </tr>
@@ -284,6 +322,7 @@ export default function Rinci() {
           </div>
         </div>
       )}
+      {dialog}
     </>
   )
 }

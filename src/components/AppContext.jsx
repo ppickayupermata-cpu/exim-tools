@@ -171,6 +171,11 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
     await refresh()
     return r
   }
+  const deleteRinci = async (payload) => {
+    const r = await act('deleteRinci', payload)
+    await refresh()
+    return r
+  }
   const removeLogs = async (ids) => {
     const r = await act('removeLogs', { ids })
     await refresh()
@@ -208,7 +213,7 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
     orders: data.orders, logs: data.logs, loading, error, clearError: () => setError(''), refresh,
     months, month: effectiveMonth, setMonth,
     toasts, toast,
-    setWh, setBroken, moveBroken, noteBroken, downloadTemplate, getRinci, setRinciWh, importRinci, importRows, updateOrder, addOrder, removeOrders, removeMonth, removeLogs,
+    setWh, setBroken, moveBroken, noteBroken, downloadTemplate, getRinci, setRinciWh, importRinci, importRows, updateOrder, addOrder, removeOrders, removeMonth, removeLogs, deleteRinci,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

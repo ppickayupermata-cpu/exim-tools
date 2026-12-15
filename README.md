@@ -15,7 +15,7 @@ Role **exim** punya hak yang sama dengan ppic. Data **Return Revisi** (kaca yang
 
 ## Menjalankan
 1. `npm install`
-2. Salin `.env.example` ke `.env` (atau `.env.local`), isi `DATABASE_URL`, `APP_USERS`, `AUTH_SECRET`.
+2. Salin `.env.example` ke `.env.local`, isi `DATABASE_URL`, `AUTH_SECRET`, `APP_USERS` (penjelasan login dan format array akun ada di dalam file contoh itu).
 3. `npm run dev` (folder `api/` ikut dilayani oleh `vite.config.js`). Tabel dibuat otomatis.
 4. Deploy: import ke Vercel (preset Vite), hubungkan Neon, isi `APP_USERS` dan `AUTH_SECRET` di Environment Variables (tanpa tanda petik).
 
@@ -35,3 +35,5 @@ Role **exim** punya hak yang sama dengan ppic. Data **Return Revisi** (kaca yang
 - Warehouse dan Warehouse SVP mencatat qty WH per baris rinci: Warehouse = Tambah/Full, SVP = Tambah/Full/Edit. Upload ulang Data Rinci mempertahankan qty WH yang sudah tercatat.
 - Batas qty WH di Input WH = QTY PO dikurangi revisi yang belum kembali ke WH.
 - `vercel.json` memuat header keamanan (CSP, HSTS, no-referrer, dll.).
+- Hapus data rinci (role `rinciDel`: ppic, exim, whsvp): di halaman Data Rinci (pilih baris atau hapus semua rinci satu PO) dan di menu Hapus Data (rinci PO terpilih / satu bulan; hanya ppic & exim). PO dan qty WH tidak ikut terhapus.
+- Kolom **WH** di Data Rinci menampilkan qty WH yang dicatat warehouse per baris (awal 0), total ada di baris paling bawah.

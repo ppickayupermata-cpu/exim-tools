@@ -5,7 +5,7 @@ import { Empty, Hint, MonthNav, NoAccess, SkeletonRows, StatusBadge, useConfirm 
 import { monthLabel, num } from '../lib/format.js'
 
 export default function DeleteData() {
-  const { orders: all, month, loading, role, removeOrders, removeMonth, toast } = useApp()
+  const { orders: all, month, loading, role, removeOrders, removeMonth, deleteRinci, toast } = useApp()
   const { confirm, dialog } = useConfirm()
   const [sel, setSel] = useState([])
   const [busy, setBusy] = useState(false)
@@ -45,12 +45,35 @@ export default function DeleteData() {
     if (ok) run(() => removeMonth(month), `Data ${monthLabel(month)} dihapus`)
   }
 
+  const rinciPicked = picked.filter((id) => (orders.find((o) => o.id === id)?.rinci_count || 0) > 0)
+  const rinciMonth = orders.filter((o) => o.rinci_count > 0).length
+
+  async function delRinciPicked() {
+    const ok = await confirm({
+      title: 'Hapus data rinci terpilih?',
+      message: `Data rinci dari ${num(rinciPicked.length)} PO akan dihapus permanen. PO dan qty WH-nya tetap ada.`,
+      confirmLabel: 'Hapus data rinci',
+      danger: true,
+    })
+    if (ok) run(async () => deleteRinci({ mode: 'orders', ids: rinciPicked }), `Data rinci ${num(rinciPicked.length)} PO dihapus`)
+  }
+
+  async function delRinciMonth() {
+    const ok = await confirm({
+      title: `Hapus semua data rinci ${monthLabel(month)}?`,
+      message: `Data rinci dari ${num(rinciMonth)} PO akan dihapus permanen. PO dan qty WH-nya tetap ada.`,
+      confirmLabel: 'Hapus data rinci satu bulan',
+      danger: true,
+    })
+    if (ok) run(async () => deleteRinci({ mode: 'month', month }), `Data rinci ${monthLabel(month)} dihapus`)
+  }
+
   return (
     <>
       <div className="page-head">
         <div>
           <h1>Hapus Data</h1>
-          <Hint>Pilih PO yang ingin dihapus, atau hapus semua data satu bulan.</Hint>
+          <Hint>Pilih PO yang ingin dihapus, atau hapus semua data satu bulan. Data rinci bisa dihapus tersendiri tanpa menghapus PO.</Hint>
         </div>
         <MonthNav />
       </div>
@@ -61,6 +84,12 @@ export default function DeleteData() {
         </button>
         <button className="btn ghost" disabled={!orders.length || busy} onClick={delMonth}>
           Hapus semua {monthLabel(month)}
+        </button>
+        <button className="btn ghost" disabled={!rinciPicked.length || busy} onClick={delRinciPicked} title="Hapus hanya data rinci PO terpilih (PO tetap ada)">
+          <Trash2 size={17} aria-hidden="true" /> Hapus data rinci terpilih ({rinciPicked.length})
+        </button>
+        <button className="btn ghost" disabled={!rinciMonth || busy} onClick={delRinciMonth} title="Hapus hanya data rinci satu bulan (PO tetap ada)">
+          Hapus data rinci {monthLabel(month)}
         </button>
       </div>
 
@@ -86,6 +115,7 @@ export default function DeleteData() {
                   <th>NO. SO SAP</th>
                   <th className="r">QTY</th>
                   <th className="r">WH</th>
+                  <th className="r">Data rinci</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -100,6 +130,7 @@ export default function DeleteData() {
                     <td className="tnum">{o.so_sap}</td>
                     <td className="r tnum">{num(o.qty)}</td>
                     <td className="r tnum">{o.wh_qty ? num(o.wh_qty) : <span className="muted">-</span>}</td>
+                    <td className="r tnum">{o.rinci_count > 0 ? `${num(o.rinci_count)} baris` : <span className="muted">-</span>}</td>
                     <td>
                       <StatusBadge order={o} />
                     </td>

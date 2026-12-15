@@ -381,6 +381,31 @@ export default async function handler(req, res) {
         }
       }
 
+      case 'deleteRinci': { // hapus data rinci. Hanya PPIC, Exim, Warehouse SVP. mode: row (id baris) | po (token PO) | orders (id PO) | month (bulan)
+        if (!role.rinciDel) return forbid()
+        const mode = b.mode
+        let gone = []
+        if (mode === 'row') {
+          const list = ids(b.ids)
+          gone = await db`delete from rinci where id::text in (select jsonb_array_elements_text(${list}::jsonb)) returning po_buyer, so_sap`
+        } else if (mode === 'po') {
+          const p = readRinciToken(b.t, user.username)
+          if (!p) return send(res, 403, { error: 'Tautan tidak valid atau sudah kedaluwarsa.' })
+          gone = await db`delete from rinci where po_buyer = ${p.po} and so_sap = ${p.so} returning po_buyer, so_sap`
+        } else if (mode === 'orders') {
+          const list = ids(b.ids)
+          gone = await db`delete from rinci r using orders o where r.po_buyer = o.po_buyer and r.so_sap = o.so_sap and o.id::text in (select jsonb_array_elements_text(${list}::jsonb)) returning r.po_buyer, r.so_sap`
+        } else if (mode === 'month') {
+          if (!MONTH_RE.test(b.month || '')) return send(res, 400, { error: 'Bulan tidak valid.' })
+          gone = await db`delete from rinci r using orders o where r.po_buyer = o.po_buyer and r.so_sap = o.so_sap and o.month = ${b.month} returning r.po_buyer, r.so_sap`
+        } else return send(res, 400, { error: 'Mode tidak valid.' })
+        if (gone.length) {
+          const pos = [...new Set(gone.map((x) => x.po_buyer))]
+          await logQ(db, 'hapus', user.username, `Hapus data rinci (${mode === 'month' ? b.month : mode}): ${n(gone.length)} baris, ${n(pos.length)} PO (${pos.slice(0, 5).join(', ')}${pos.length > 5 ? ', ...' : ''})`)
+        }
+        return send(res, 200, { ok: true, removed: gone.length })
+      }
+
       case 'removeOrders': { // hapus PO terpilih (PPIC)
         if (!role.remove) return forbid()
         const list = ids(b.ids)
