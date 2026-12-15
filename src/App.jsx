@@ -18,10 +18,10 @@ export default function App() {
     try {
       const u = JSON.parse(sessionStorage.getItem('kaca_user'))
       if (u?.token) return u
-      // tab baru (mis. Data Rinci): ambil sesi yang dititipkan tab asal (berlaku <= 60 detik, langsung dihapus)
+      // tab baru (mis. Data Rinci): ambil sesi yang dititipkan tab asal (berlaku <= 20 detik, sekali pakai)
       const h = JSON.parse(localStorage.getItem('kaca_handoff'))
       localStorage.removeItem('kaca_handoff')
-      if (h?.user?.token && Date.now() - h.at < 60000) {
+      if (h?.user?.token && Date.now() - h.at < 20000) {
         sessionStorage.setItem('kaca_user', JSON.stringify(h.user))
         return h.user
       }

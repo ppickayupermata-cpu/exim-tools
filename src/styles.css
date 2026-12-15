@@ -746,3 +746,25 @@ section.card > .info-sum .card { box-shadow: none; border: 1px solid var(--surfa
 .rinci-ok { display: flex; align-items: center; gap: 8px; color: #17652f; background: #eaf6ec; padding: 10px 12px; border-radius: var(--r-sm); margin: 10px 0 0; }
 .rinci-warn { display: flex; align-items: flex-start; gap: 6px; color: #7a5600; background: #fff4dc; padding: 8px 10px; border-radius: var(--r-sm); }
 .rinci-preview { display: grid; gap: 10px; margin-top: 12px; }
+
+/* ---------- Data Rinci: seluruh sel nomor PO bisa diklik ---------- */
+td.po-cell { position: relative; cursor: pointer; transition: background 0.15s; }
+td.po-cell:hover { background: #eaf1ff; }
+.po-link::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+td.po-cell .new-badge { position: relative; z-index: 2; }
+td.po-cell:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rinci-chip { display: inline-flex; align-items: center; gap: 3px; }
+
+/* ---------- Data Rinci: sembunyikan/tampilkan kolom + pencatatan qty WH ---------- */
+.th-flex { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.th-hide { all: unset; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 4px; cursor: pointer; opacity: 0.45; }
+.th-hide:hover, .th-hide:focus-visible { opacity: 1; background: rgba(35, 47, 62, 0.12); }
+.th-hide:focus-visible { outline: 2px solid var(--accent); }
+.col-hidden-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+.col-hidden-bar .chip { display: inline-flex; align-items: center; gap: 5px; }
+.rw-td { min-width: 220px; }
+.rw-cell { display: grid; gap: 6px; text-align: left; }
+.rw-now { font-size: 0.82rem; }
+.rw-ctl { display: flex; gap: 6px; align-items: center; }
+.rw-ctl input { width: 72px; min-height: 36px; padding: 0 8px; border: 1px solid #7b8793; border-radius: var(--r-sm); font: inherit; text-align: right; }
+.rw-ctl .btn { min-height: 36px; min-width: 36px; padding: 0 8px; }

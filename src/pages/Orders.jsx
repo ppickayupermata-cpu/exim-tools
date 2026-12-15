@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Download, Search, SearchX, X } from 'lucide-react'
+import { Download, ExternalLink, Search, SearchX, X } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
 import BrokenCell from '../components/BrokenCell.jsx'
 import { Empty, MonthNav, SkeletonRows, StatusCell } from '../components/ui.jsx'
@@ -177,19 +177,23 @@ export default function Orders() {
                 {orders.map((o, i) => (
                   <tr key={o.id} className={isClose(o) ? 'row-close' : isLate(o, today) ? 'row-late' : ''}>
                     <td className="muted hide-sm">{i + 1}</td>
-                    <td className="tnum">
-                      {o.rinci_count > 0 ? (
+                    <td className={`tnum ${o.rinci_count > 0 && o.rinci_token ? 'po-cell' : ''}`}>
+                      {o.rinci_count > 0 && o.rinci_token ? (
                         <a
                           className="po-link"
-                          href={`/kaca/rinci?po=${encodeURIComponent(o.po_buyer)}&so=${encodeURIComponent(o.so_sap)}`}
+                          href={`/kaca/rinci?t=${o.rinci_token}`}
                           target="_blank"
                           rel="noopener noreferrer"
+                          referrerPolicy="no-referrer"
                           onPointerDown={handoff}
                           onClick={handoff}
                           title={`Buka data rinci (${o.rinci_count} baris) di tab baru`}
+                          aria-label={`Buka data rinci PO ${o.po_buyer} di tab baru`}
                         >
                           {o.po_buyer}
-                          <span className="rinci-chip">Rinci {o.rinci_count}</span>
+                          <span className="rinci-chip">
+                            Rinci {o.rinci_count} <ExternalLink size={11} aria-hidden="true" />
+                          </span>
                         </a>
                       ) : (
                         o.po_buyer

@@ -90,7 +90,7 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
     }
     if (r.status === 409 && r.data?.code === 'OVER') {
       patchOrder(r.data.order)
-      return { over: { order: r.data.order, attempted: r.data.attempted } }
+      return { over: { order: r.data.order, attempted: r.data.attempted, cap: r.data.cap } }
     }
     return { error: r.error }
   }
@@ -133,9 +133,14 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
     URL.revokeObjectURL(url)
     return { ok: true }
   }
-  const getRinci = async (po, so) => {
-    const r = await act('getRinci', { po, so })
-    return r.ok ? { ok: true, rows: r.data.rows } : { error: r.error }
+  const getRinci = async (t) => {
+    const r = await act('getRinci', { t })
+    return r.ok ? { ok: true, po: r.data.po, so: r.data.so, rows: r.data.rows } : { error: r.error }
+  }
+  const setRinciWh = async (id, mode, qty) => {
+    const r = await act('setRinciWh', { id, mode, qty })
+    if (r.ok) return { ok: true, row: r.data.row }
+    return { error: r.error, row: r.data?.row }
   }
   const importRinci = async (rows) => {
     const r = await act('importRinci', { rows })
@@ -203,7 +208,7 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
     orders: data.orders, logs: data.logs, loading, error, clearError: () => setError(''), refresh,
     months, month: effectiveMonth, setMonth,
     toasts, toast,
-    setWh, setBroken, moveBroken, noteBroken, downloadTemplate, getRinci, importRinci, importRows, updateOrder, addOrder, removeOrders, removeMonth, removeLogs,
+    setWh, setBroken, moveBroken, noteBroken, downloadTemplate, getRinci, setRinciWh, importRinci, importRows, updateOrder, addOrder, removeOrders, removeMonth, removeLogs,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

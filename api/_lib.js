@@ -1,6 +1,6 @@
 // Helper server (file berawalan _ tidak dijadikan endpoint oleh Vercel)
 import { neon } from '@neondatabase/serverless'
-import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto'
+import { createHash, createCipheriv, createDecipheriv, randomBytes, createHmac, timingSafeEqual, randomUUID } from 'node:crypto'
 import { ROLES } from '../src/config.js'
 
 export { ROLES, randomUUID }
@@ -61,6 +61,9 @@ export function ensureDb() {
           created_at timestamptz not null default now()
         )`,
         db`create index if not exists rinci_key_idx on rinci (po_buyer, so_sap, seq)`,
+        db`alter table rinci add column if not exists wh_qty numeric not null default 0`,
+        db`alter table rinci add column if not exists wh_by text`,
+        db`alter table rinci add column if not exists wh_at timestamptz`,
         db`create table if not exists broken_glass (
           order_id bigint primary key references orders(id) on delete cascade,
           qty integer not null check (qty > 0),
@@ -170,8 +173,31 @@ export function brokenFields(b) {
   }
 }
 
+// ---- Tautan Data Rinci terenkripsi (AES-256-GCM): URL tidak memuat nomor PO/SO apa adanya, tidak bisa diubah/ditebak,
+// terikat ke username yang membuatnya, dan kedaluwarsa 24 jam. Kunci diturunkan dari AUTH_SECRET.
+const RINCI_TTL = 24 * 60 * 60 * 1000
+const rinciKey = () => createHash('sha256').update(`${process.env.AUTH_SECRET || ''}:rinci-link:v1`).digest()
+export function makeRinciToken(po, so, username) {
+  const iv = randomBytes(12)
+  const c = createCipheriv('aes-256-gcm', rinciKey(), iv)
+  const enc = Buffer.concat([c.update(JSON.stringify({ po, so, u: username, exp: Date.now() + RINCI_TTL }), 'utf8'), c.final()])
+  return Buffer.concat([iv, c.getAuthTag(), enc]).toString('base64url')
+}
+export function readRinciToken(token, username) {
+  try {
+    const raw = Buffer.from(String(token || ''), 'base64url')
+    if (raw.length < 30) return null
+    const d = createDecipheriv('aes-256-gcm', rinciKey(), raw.subarray(0, 12))
+    d.setAuthTag(raw.subarray(12, 28))
+    const p = JSON.parse(Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8'))
+    return p.u === username && p.exp > Date.now() && p.po && p.so ? p : null
+  } catch {
+    return null
+  }
+}
+
 // Data revisi (kaca pecah) bisa dilihat semua role; yang boleh mengubahnya hanya Warehouse.
-export async function loadAll() {
+export async function loadAll(username) {
   const db = getSql()
   const seeBroken = true
   const [o, l, br] = await Promise.all([
@@ -186,6 +212,7 @@ export async function loadAll() {
     orders: o.map((x) => {
       const r = { ...x, id: Number(x.id) }
       if (seeBroken) Object.assign(r, brokenFields(bmap.get(r.id)))
+      if (username && r.rinci_count > 0) r.rinci_token = makeRinciToken(r.po_buyer, r.so_sap, username)
       return r
     }),
     logs: l.map((x) => ({ id: x.id, at: x.at, type: x.type, by: x.actor, detail: x.detail })),

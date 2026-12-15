@@ -1,4 +1,4 @@
-import { BG_COLS, brokenFields, ROLES, getSql, ensureDb, verifyToken, readBody, send, fail, clip, logQ } from './_lib.js'
+import { BG_COLS, brokenFields, readRinciToken, ROLES, getSql, ensureDb, verifyToken, readBody, send, fail, clip, logQ } from './_lib.js'
 import { TEMPLATE_B64, TEMPLATE_NAME } from './_template.js'
 import { RINCI_TEMPLATE_B64, RINCI_TEMPLATE_NAME } from './_template_rinci.js'
 
@@ -71,8 +71,10 @@ export default async function handler(req, res) {
         if (mode === 'set' && (!Number.isFinite(value) || value < 0)) return send(res, 400, { error: 'Qty harus angka 0 atau lebih.' })
         if (mode === 'add' && (!Number.isFinite(value) || value <= 0)) return send(res, 400, { error: 'Qty tambahan harus lebih dari 0.' })
 
-        const target = mode === 'full' ? 'o.qty' : mode === 'add' ? 'o.wh_qty + $2' : '$2'
-        const guard = mode === 'full' ? '' : mode === 'add' ? 'and o.wh_qty + $2 <= o.qty' : 'and $2 <= o.qty'
+        // batas qty WH = QTY PO dikurangi revisi yang belum kembali ke WH (masih di WH/Vendor/RR)
+        const cap = '(o.qty - coalesce((select bg.qty - bg.s_done from broken_glass bg where bg.order_id = o.id), 0))'
+        const target = mode === 'full' ? cap : mode === 'add' ? 'o.wh_qty + $2' : '$2'
+        const guard = mode === 'full' ? '' : mode === 'add' ? `and o.wh_qty + $2 <= ${cap}` : `and $2 <= ${cap}`
         const rows = await db.query(
           `with old as (select id, wh_qty from orders where id = $1)
            update orders o set wh_qty = ${target}, wh_updated_at = now(), wh_by = ${mode === 'full' ? '$2' : '$3'}
@@ -85,9 +87,10 @@ export default async function handler(req, res) {
           await logQ(db, 'wh', user.username, `PO ${o.po_buyer} · SO ${o.so_sap}: WH ${n(prev)} → ${n(o.wh_qty)} dari QTY ${n(o.qty)}${mode === 'full' ? ' (Full)' : mode === 'add' ? ` (tambah ${n(value)})` : ' (koreksi)'}`)
           return send(res, 200, { ok: true, order: num(o) })
         }
-        const [cur] = await db.query(`select ${OCOLS} from orders o where o.id = $1`, [id])
+        const [cur] = await db.query(`select ${OCOLS}, o.qty - coalesce((select bg.qty - bg.s_done from broken_glass bg where bg.order_id = o.id), 0) as cap from orders o where o.id = $1`, [id])
         if (!cur) return send(res, 404, { error: 'Data tidak ditemukan.' })
-        return send(res, 409, { error: 'Qty WH melebihi QTY.', code: 'OVER', order: num(cur), attempted: mode === 'add' ? cur.wh_qty + value : value })
+        const { cap: capNow, ...curOrder } = cur
+        return send(res, 409, { error: 'Qty WH melebihi batas.', code: 'OVER', order: num(curOrder), cap: capNow, attempted: mode === 'add' ? cur.wh_qty + value : value })
       }
 
       case 'getTemplate': { // unduh template upload asli (hanya user yang boleh upload). kind: 'rinci' = template Data Rinci
@@ -119,15 +122,35 @@ export default async function handler(req, res) {
         const keys = [...new Map(clean.map((r) => [`${r.po}|${r.so}`, r])).values()]
         const kPo = keys.map((r) => r.po)
         const kSo = keys.map((r) => r.so)
+        // pertahankan qty WH yang sudah dicatat: cocokkan baris lama dengan baris baru (kode + deskripsi + qty + ukuran, urut kemunculan)
+        const sig = (r) => [r.kode, r.desk ?? r.deskripsi, Number(r.qty ?? 0), r.tebal, r.lebar, r.tinggi].join('|')
+        const oldRows = await db.query(
+          `select po_buyer, so_sap, kode, deskripsi, qty::float8 as qty, tebal, lebar, tinggi, wh_qty::float8 as wh_qty, wh_by from rinci
+           where (po_buyer, so_sap) in (select * from unnest($1::text[], $2::text[])) order by seq, id`,
+          [kPo, kSo],
+        )
+        const keep = new Map()
+        for (const r of oldRows) {
+          const k = `${r.po_buyer}|${r.so_sap}|${sig(r)}`
+          if (!keep.has(k)) keep.set(k, [])
+          keep.get(k).push({ wh: r.wh_qty, by: r.wh_by })
+        }
+        for (const r of clean) {
+          const q = keep.get(`${r.po}|${r.so}|${sig(r)}`)
+          const hit = q && q.shift()
+          r.whq = hit ? Math.min(hit.wh, r.qty ?? hit.wh) : 0
+          r.whby = hit ? hit.by : null
+        }
         // hapus data lama pasangan PO+SO yang ada di file, lalu isi ulang (satu perintah, tidak setengah jalan)
         await db.query(
           `with del as (delete from rinci where (po_buyer, so_sap) in (select * from unnest($1::text[], $2::text[])) returning 1)
-           insert into rinci (po_buyer, so_sap, seq, kode, deskripsi, ket, qty, unit, tebal, lebar, tinggi)
-           select * from unnest($3::text[], $4::text[], $5::int[], $6::text[], $7::text[], $8::text[], $9::numeric[], $10::text[], $11::text[], $12::text[], $13::text[])`,
+           insert into rinci (po_buyer, so_sap, seq, kode, deskripsi, ket, qty, unit, tebal, lebar, tinggi, wh_qty, wh_by)
+           select * from unnest($3::text[], $4::text[], $5::int[], $6::text[], $7::text[], $8::text[], $9::numeric[], $10::text[], $11::text[], $12::text[], $13::text[], $14::numeric[], $15::text[])`,
           [
             kPo, kSo,
             clean.map((r) => r.po), clean.map((r) => r.so), clean.map((r) => r.seq), clean.map((r) => r.kode), clean.map((r) => r.desk),
             clean.map((r) => r.ket), clean.map((r) => r.qty), clean.map((r) => r.unit), clean.map((r) => r.tebal), clean.map((r) => r.lebar), clean.map((r) => r.tinggi),
+            clean.map((r) => r.whq), clean.map((r) => r.whby),
           ],
         )
         const matched = await db.query('select po_buyer, so_sap from orders where (po_buyer, so_sap) in (select * from unnest($1::text[], $2::text[]))', [kPo, kSo])
@@ -137,15 +160,40 @@ export default async function handler(req, res) {
         return send(res, 200, { ok: true, rows: clean.length, groups: keys.length, matched: have.size, unmatched: unmatched.slice(0, 30), unmatchedCount: unmatched.length })
       }
 
-      case 'getRinci': { // semua role yang login boleh melihat data rinci satu PO
-        const po = clip(String(b.po ?? ''), 40).trim()
-        const so = clip(String(b.so ?? ''), 40).trim()
-        if (!po || !so) return send(res, 400, { error: 'NO. PO BUYER dan NO. SO SAP wajib.' })
+      case 'getRinci': { // data rinci satu PO. Hanya lewat tautan terenkripsi (token) milik user yang login
+        const p = readRinciToken(b.t, user.username)
+        if (!p) return send(res, 403, { error: 'Tautan tidak valid atau sudah kedaluwarsa. Buka lagi dari menu Data PO.' })
         const rows = await db.query(
-          'select id, kode, deskripsi, ket, qty::float8 as qty, unit, tebal, lebar, tinggi from rinci where po_buyer = $1 and so_sap = $2 order by seq, id',
-          [po, so],
+          'select id, kode, deskripsi, ket, qty::float8 as qty, unit, tebal, lebar, tinggi, wh_qty::float8 as wh_qty from rinci where po_buyer = $1 and so_sap = $2 order by seq, id',
+          [p.po, p.so],
         )
-        return send(res, 200, { ok: true, rows: rows.map((r) => ({ ...r, id: Number(r.id) })) })
+        return send(res, 200, { ok: true, po: p.po, so: p.so, rows: rows.map((r) => ({ ...r, id: Number(r.id) })) })
+      }
+
+      case 'setRinciWh': { // catat qty WH per baris data rinci. add/full = Warehouse & SVP, set (edit) = Warehouse SVP
+        const id = Number(b.id)
+        const mode = b.mode
+        if (!['add', 'set', 'full'].includes(mode)) return send(res, 400, { error: 'Mode tidak valid.' })
+        if (mode === 'set' ? !role.whEdit : !role.wh) return forbid()
+        if (!Number.isInteger(id)) return send(res, 400, { error: 'id tidak valid.' })
+        const value = Math.round(Number(b.qty))
+        if (mode === 'add' && (!Number.isFinite(value) || value <= 0)) return send(res, 400, { error: 'Qty tambahan harus lebih dari 0.' })
+        if (mode === 'set' && (!Number.isFinite(value) || value < 0)) return send(res, 400, { error: 'Qty harus angka 0 atau lebih.' })
+        const sql =
+          mode === 'full'
+            ? 'update rinci set wh_qty = qty, wh_by = $2, wh_at = now() where id = $1 and qty is not null returning id, po_buyer, so_sap, kode, qty::float8 as qty, wh_qty::float8 as wh_qty'
+            : mode === 'add'
+              ? 'update rinci set wh_qty = wh_qty + $3, wh_by = $2, wh_at = now() where id = $1 and (qty is null or wh_qty + $3 <= qty) returning id, po_buyer, so_sap, kode, qty::float8 as qty, wh_qty::float8 as wh_qty'
+              : 'update rinci set wh_qty = $3, wh_by = $2, wh_at = now() where id = $1 and (qty is null or $3 <= qty) returning id, po_buyer, so_sap, kode, qty::float8 as qty, wh_qty::float8 as wh_qty'
+        const rows = await db.query(sql, mode === 'full' ? [id, user.username] : [id, user.username, value])
+        if (rows.length) {
+          const r = rows[0]
+          await logQ(db, 'wh', user.username, `Data Rinci PO ${r.po_buyer} · SO ${r.so_sap} · ${r.kode}: qty WH ${mode === 'full' ? 'Full' : mode === 'add' ? `+${n(value)}` : `koreksi ${n(value)}`} → ${n(r.wh_qty)} dari ${n(r.qty)}`)
+          return send(res, 200, { ok: true, row: { id: Number(r.id), wh_qty: r.wh_qty } })
+        }
+        const [cur] = await db.query('select id, qty::float8 as qty, wh_qty::float8 as wh_qty from rinci where id = $1', [id])
+        if (!cur) return send(res, 404, { error: 'Baris tidak ditemukan.' })
+        return send(res, 409, { error: `Qty melebihi qty rinci (${n(cur.qty)}).`, code: 'OVER', row: { id: Number(cur.id), wh_qty: cur.wh_qty } })
       }
 
       case 'setBroken': { // Warehouse: qty revisi di kolom WH (kaca pecah). Mengurangi qty master WH; qty 0 = hapus. qty = qty yang berada di kolom WH.

@@ -41,9 +41,11 @@ export function exportRinciXlsx(rows, po, so) {
     TEBAL: r.tebal,
     LEBAR: r.lebar,
     TINGGI: r.tinggi,
+    'QTY WH': r.wh_qty ?? 0,
+    SISA: r.qty === null ? '' : Math.max(0, r.qty - (r.wh_qty || 0)),
   }))
   const ws = XLSX.utils.json_to_sheet(data)
-  ws['!cols'] = [{ wch: 5 }, { wch: 14 }, { wch: 14 }, { wch: 22 }, { wch: 44 }, { wch: 40 }, { wch: 8 }, { wch: 8 }, { wch: 8 }, { wch: 8 }, { wch: 8 }]
+  ws['!cols'] = [{ wch: 5 }, { wch: 14 }, { wch: 14 }, { wch: 22 }, { wch: 44 }, { wch: 40 }, { wch: 8 }, { wch: 8 }, { wch: 8 }, { wch: 8 }, { wch: 8 }, { wch: 9 }, { wch: 8 }]
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, 'Data Rinci')
   XLSX.writeFile(wb, `data-rinci-${po}-${so}.xlsx`)

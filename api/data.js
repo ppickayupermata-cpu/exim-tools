@@ -7,7 +7,7 @@ export default async function handler(req, res) {
   if (!user) return send(res, 401, { error: 'Sesi habis. Silakan login lagi.' })
   try {
     await ensureDb()
-    send(res, 200, await loadAll())
+    send(res, 200, await loadAll(user.username))
   } catch (e) {
     fail(res, e)
   }

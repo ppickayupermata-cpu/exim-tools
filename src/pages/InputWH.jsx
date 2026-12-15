@@ -6,6 +6,9 @@ import { Empty, Hint, Modal, MonthNav, NoAccess, SkeletonRows, StatusCell } from
 import { useDebounced } from '../lib/hooks.js'
 import { fmtDate, monthLabel, num, scheduleNote, statusOf } from '../lib/format.js'
 
+// batas qty WH = QTY PO dikurangi revisi yang belum kembali ke WH (masih di WH/Vendor/RR)
+const capOf = (o) => o.qty - Math.max(0, (o.broken_qty || 0) - (o.broken_done || 0))
+
 function WhRow({ order, index, showMonth, onSaved, onOver, canAdd, canEdit }) {
   const { setWh } = useApp()
   const [draft, setDraft] = useState(null) // null = tidak sedang diedit
@@ -16,6 +19,7 @@ function WhRow({ order, index, showMonth, onSaved, onOver, canAdd, canEdit }) {
   const note = scheduleNote(order)
   const late = note.tone === 'late'
   const left = Math.max(0, order.qty - order.wh_qty)
+  const cap = capOf(order)
   const shown = draft ?? ''
   const typed = draft !== null && draft !== ''
 
@@ -33,7 +37,7 @@ function WhRow({ order, index, showMonth, onSaved, onOver, canAdd, canEdit }) {
     if (r.ok) {
       onSaved(r.order)
       setDraft(null)
-    } else if (r.over) onOver({ order: r.over.order, attempted: r.over.attempted, ref })
+    } else if (r.over) onOver({ order: r.over.order, attempted: r.over.attempted, cap: r.over.cap ?? capOf(r.over.order), ref })
     else setErr(r.error)
   }
 
@@ -45,7 +49,7 @@ function WhRow({ order, index, showMonth, onSaved, onOver, canAdd, canEdit }) {
     const n = Number(raw)
     if (mode === 'add' && n <= 0) return setErr('Qty tambahan harus lebih dari 0.')
     const total = mode === 'add' ? order.wh_qty + n : n
-    if (total > order.qty) return onOver({ order, attempted: total, ref })
+    if (total > cap) return onOver({ order, attempted: total, cap, ref })
     run(mode, n)
   }
 
@@ -171,7 +175,7 @@ export default function InputWH() {
           <h1>Input WH</h1>
           <Hint>
             {role.wh
-              ? `Ketik qty lalu pilih: Tambah = ditambahkan ke total WH (mis. 100 + 50 = 150, juga lewat Enter). ${role.whEdit ? 'Edit = total WH diganti menjadi angka yang diketik, untuk membetulkan salah input. ' : ''}Full = samakan dengan QTY. Revisi (kaca pecah) diinput di menu Return Revisi.`
+              ? `Ketik qty lalu pilih: Tambah = ditambahkan ke total WH (mis. 100 + 50 = 150, juga lewat Enter). ${role.whEdit ? 'Edit = total WH diganti menjadi angka yang diketik, untuk membetulkan salah input. ' : ''}Full = samakan dengan batas tertinggi (QTY dikurangi revisi yang belum kembali). Revisi (kaca pecah) diinput di menu Return Revisi.`
               : 'Ketik qty lalu klik Edit untuk mengganti total WH menjadi angka yang diketik (membetulkan salah input). Penambahan qty dilakukan oleh Warehouse.'}
           </Hint>
         </div>
@@ -247,18 +251,19 @@ export default function InputWH() {
             <p className="alert-line">
               <AlertTriangle size={20} aria-hidden="true" />
               <span>
-                PO <b className="tnum">{over.order.po_buyer}</b> hanya butuh <b className="tnum">{num(over.order.qty)}</b>, tetapi input membuat total WH jadi{' '}
-                <b className="tnum">{num(over.attempted)}</b> (lebih <b className="tnum">{num(over.attempted - over.order.qty)}</b>).
+                PO <b className="tnum">{over.order.po_buyer}</b> hanya bisa diisi sampai <b className="tnum">{num(over.cap ?? over.order.qty)}</b>
+                {(over.cap ?? over.order.qty) < over.order.qty ? ` (QTY ${num(over.order.qty)} dikurangi revisi yang belum kembali ke WH)` : ''}, tetapi input membuat total WH jadi{' '}
+                <b className="tnum">{num(over.attempted)}</b> (lebih <b className="tnum">{num(over.attempted - (over.cap ?? over.order.qty))}</b>).
               </span>
             </p>
-            <Hint>Pilih Sesuaikan untuk menyamakan WH dengan QTY dan menutup PO, atau Edit untuk mengisi ulang.</Hint>
+            <Hint>Pilih Sesuaikan untuk memakai batas tertinggi, atau Ubah input untuk mengisi ulang.</Hint>
           </div>
           <div className="modal-actions">
             <button className="btn ghost" onClick={editAgain} disabled={busyFix}>
               <Pencil size={17} aria-hidden="true" /> Ubah input
             </button>
             <button className="btn primary" onClick={fixToFull} disabled={busyFix}>
-              <Wand2 size={17} aria-hidden="true" /> Sesuaikan ke {num(over.order.qty)}
+              <Wand2 size={17} aria-hidden="true" /> Sesuaikan ke {num(over.cap ?? over.order.qty)}
             </button>
           </div>
         </Modal>

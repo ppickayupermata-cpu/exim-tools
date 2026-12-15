@@ -28,3 +28,10 @@ Role **exim** punya hak yang sama dengan ppic. Data **Return Revisi** (kaca yang
 - **Keterangan di bawah status**: WH belum penuh dan hari ini (WIB) melewati SCHEDULE ABE → "Telat N hari" (merah, baris ditandai merah). Jadwal hari ini → "Jadwal hari ini"; belum lewat → "N hari lagi"; Close → "Selesai tepat waktu" atau "Selesai, telat N hari" (dibandingkan dengan waktu input WH terakhir).
 - **Edit Data (PPIC)**: ubah NO. PO BUYER, BUYER, NO. SO SAP, QTY, SCHEDULE ABE, dan bulan per baris, atau tambah PO manual. Perubahan tercatat di Riwayat. Upload ulang memperbarui data dari Excel, tetapi SCHEDULE ABE yang kosong di Excel tidak menghapus jadwal yang sudah ada.
 - Data yang diunggah sebelum fitur jadwal tidak punya SCHEDULE ABE; unggah ulang file Excel yang sama untuk mengisinya.
+
+## Data Rinci
+- Upload Data Rinci (ppic/exim) di menu Upload Excel; baris dikelompokkan per NO. PO BUYER + NO. SO SAP. Klik seluruh sel nomor PO di Data PO untuk membuka data rinci di tab baru.
+- Alamat data rinci memakai token terenkripsi (AES-256-GCM, kunci turunan `AUTH_SECRET`), terikat ke akun yang membuka dan kedaluwarsa 24 jam; nomor PO/SO tidak tampil di URL.
+- Warehouse dan Warehouse SVP mencatat qty WH per baris rinci: Warehouse = Tambah/Full, SVP = Tambah/Full/Edit. Upload ulang Data Rinci mempertahankan qty WH yang sudah tercatat.
+- Batas qty WH di Input WH = QTY PO dikurangi revisi yang belum kembali ke WH.
+- `vercel.json` memuat header keamanan (CSP, HSTS, no-referrer, dll.).
