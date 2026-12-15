@@ -35,5 +35,6 @@ Role **exim** punya hak yang sama dengan ppic. Data **Return Revisi** (kaca yang
 - Warehouse dan Warehouse SVP mencatat qty WH per baris rinci: Warehouse = Tambah/Full, SVP = Tambah/Full/Edit. Upload ulang Data Rinci mempertahankan qty WH yang sudah tercatat.
 - Batas qty WH di Input WH = QTY PO dikurangi revisi yang belum kembali ke WH.
 - `vercel.json` memuat header keamanan (CSP, HSTS, no-referrer, dll.).
-- Hapus data rinci (role `rinciDel`: ppic, exim, whsvp): di halaman Data Rinci (pilih baris atau hapus semua rinci satu PO) dan di menu Hapus Data (rinci PO terpilih / satu bulan; hanya ppic & exim). PO dan qty WH tidak ikut terhapus.
+- Hapus data rinci (role `rinciDel`: ppic, exim, whsvp) hanya lewat menu **Hapus Data** (rinci PO terpilih / satu bulan). PO dan qty WH tidak ikut terhapus. Warehouse SVP hanya melihat bagian data rinci di menu itu; hapus PO/bulan/riwayat tetap khusus ppic & exim.
 - Kolom **WH** di Data Rinci menampilkan qty WH yang dicatat warehouse per baris (awal 0), total ada di baris paling bawah.
+- Qty WH per baris Data Rinci boleh melebihi qty rinci (ditandai "Lebih N"). Hanya ada Tambah (Warehouse & SVP) dan Edit (hanya SVP); tidak ada Full.

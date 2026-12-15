@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { CheckCheck, Download, Eye, EyeOff, Pencil, Plus, Search, SearchX, Trash2 } from 'lucide-react'
+import { Download, Eye, EyeOff, Pencil, Plus, Search, SearchX } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
-import { Empty, Skeleton, SkeletonRows, useConfirm } from '../components/ui.jsx'
+import { Empty, Skeleton, SkeletonRows } from '../components/ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
 import { exportRinciXlsx } from '../lib/exportExcel.js'
 import { fmtDate, num } from '../lib/format.js'
@@ -23,21 +23,22 @@ const COLS = [
   { key: 'whq', label: 'Input WH', num: true },
   { key: 'wh', label: 'WH', num: true },
 ]
+// bawaan: No. PO & No. SO disembunyikan karena sudah tampil di judul halaman (bisa ditampilkan lagi lewat tombol di atas tabel)
 const readHidden = () => {
   try {
-    return new Set(JSON.parse(localStorage.getItem(HIDE_KEY) || '[]'))
+    const raw = localStorage.getItem(HIDE_KEY)
+    return raw === null ? new Set(['po', 'so']) : new Set(JSON.parse(raw))
   } catch {
-    return new Set()
+    return new Set(['po', 'so'])
   }
 }
 
-// Sel pencatatan qty WH per baris rinci: Tambah & Full (Warehouse dan SVP), Edit (hanya Warehouse SVP)
+// Sel pencatatan qty WH per baris rinci: Tambah (Warehouse dan SVP), Edit (hanya Warehouse SVP). Tidak ada Full.
 function WhCell({ row, canAdd, canEdit, onAct }) {
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => setDraft(''), [row.wh_qty])
   const typed = draft !== ''
-  const full = row.qty !== null && row.wh_qty >= row.qty
   async function go(mode, qty) {
     setBusy(true)
     const ok = await onAct(row, mode, qty)
@@ -49,6 +50,7 @@ function WhCell({ row, canAdd, canEdit, onAct }) {
       <div className="rw-now tnum">
         Total <b>{num(row.wh_qty)}</b>
         {row.qty !== null && <span className="muted"> / {num(row.qty)}</span>}
+        {row.qty !== null && row.wh_qty > row.qty && <span className="rw-over">Lebih {num(row.wh_qty - row.qty)}</span>}
       </div>
       {(canAdd || canEdit) && (
         <div className="rw-ctl">
@@ -61,18 +63,13 @@ function WhCell({ row, canAdd, canEdit, onAct }) {
             aria-label="Qty WH untuk baris ini"
           />
           {canAdd && (
-            <button type="button" className="btn primary" disabled={busy || !typed || Number(draft) <= 0 || full} onClick={() => go('add', Number(draft))} title="Tambahkan ke qty WH" aria-label="Tambah qty WH baris ini">
+            <button type="button" className="btn primary" disabled={busy || !typed || Number(draft) <= 0} onClick={() => go('add', Number(draft))} title="Tambahkan ke qty WH" aria-label="Tambah qty WH baris ini">
               <Plus size={15} aria-hidden="true" />
             </button>
           )}
           {canEdit && (
             <button type="button" className="btn ghost" disabled={busy || !typed} onClick={() => go('set', Number(draft))} title="Ganti total qty WH (koreksi)" aria-label="Edit total qty WH baris ini">
               <Pencil size={15} aria-hidden="true" />
-            </button>
-          )}
-          {canAdd && (
-            <button type="button" className="btn ghost" disabled={busy || full || row.qty === null} onClick={() => go('full')} title="Samakan dengan qty rinci" aria-label="Full: samakan qty WH dengan qty rinci">
-              <CheckCheck size={15} aria-hidden="true" />
             </button>
           )}
         </div>
@@ -85,10 +82,7 @@ function WhCell({ row, canAdd, canEdit, onAct }) {
 export default function Rinci() {
   const [sp] = useSearchParams()
   const t = sp.get('t') || ''
-  const { orders, getRinci, setRinciWh, deleteRinci, loading, role, toast } = useApp()
-  const { confirm, dialog } = useConfirm()
-  const [sel, setSel] = useState([])
-  const [delBusy, setDelBusy] = useState(false)
+  const { orders, getRinci, setRinciWh, loading, role, toast } = useApp()
   const [data, setData] = useState(null) // { po, so, rows }
   const [err, setErr] = useState('')
   const [q, setQ] = useState('')
@@ -135,21 +129,10 @@ export default function Rinci() {
       toast(r.error, 'err')
       return false
     }
-    toast(mode === 'full' ? 'Qty WH disamakan dengan qty rinci' : mode === 'add' ? `Qty WH +${num(qty)} tersimpan` : 'Qty WH dikoreksi')
+    toast(mode === 'add' ? `Qty WH +${num(qty)} tersimpan` : 'Qty WH dikoreksi')
     return true
   }
 
-  async function removeRows(payload, text, done) {
-    const ok = await confirm({ title: text.title, message: text.message, confirmLabel: text.label, danger: true })
-    if (!ok) return
-    setDelBusy(true)
-    const r = await deleteRinci(payload)
-    setDelBusy(false)
-    if (!r.ok) return toast(r.error, 'err')
-    setData((d) => ({ ...d, rows: payload.mode === 'po' ? [] : d.rows.filter((x) => !payload.ids.includes(x.id)) }))
-    setSel([])
-    toast(done)
-  }
   const rows = data?.rows
   const shown = useMemo(() => (rows || []).filter((r) => !dq || [r.kode, r.deskripsi, r.ket].some((v) => String(v).toLowerCase().includes(dq))), [rows, dq])
   const visible = COLS.filter((c) => !hidden.has(c.key))
@@ -157,10 +140,6 @@ export default function Rinci() {
     qty: shown.reduce((s, r) => s + (r.qty || 0), 0),
     wh: shown.reduce((s, r) => s + (r.wh_qty || 0), 0),
   }
-  const canDel = !!role.rinciDel
-  const pickedIds = sel.filter((id) => (rows || []).some((r) => r.id === id))
-  const toggleRow = (id) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
-  const allShownPicked = shown.length > 0 && shown.every((r) => pickedIds.includes(r.id))
   const cell = (c, r, i) => {
     switch (c.key) {
       case 'no': return <span className="muted">{i + 1}</span>
@@ -175,7 +154,7 @@ export default function Rinci() {
       case 'lebar': return r.lebar || '-'
       case 'tinggi': return r.tinggi || '-'
       case 'whq': return <WhCell row={r} canAdd={role.wh} canEdit={role.whEdit} onAct={act} />
-      case 'wh': return <span className={r.wh_qty > 0 ? 'wh-val on' : 'wh-val'}>{num(r.wh_qty)}</span>
+      case 'wh': return <span className={`wh-val ${r.wh_qty > 0 ? 'on' : ''} ${r.qty !== null && r.wh_qty > r.qty ? 'over' : ''}`}>{num(r.wh_qty)}</span>
       default: return ''
     }
   }
@@ -186,9 +165,12 @@ export default function Rinci() {
         <div>
           <h1>Data Rinci</h1>
           {data ? (
-            <p className="muted tnum">
-              PO <b>{data.po}</b> · SO <b>{data.so}</b>
-            </p>
+            <>
+              <p className="muted tnum">
+                PO <b>{data.po}</b> · SO <b>{data.so}</b>
+              </p>
+              {role.wh && <p className="muted rw-hint">Input WH: {role.whEdit ? 'Tambah atau Edit' : 'hanya bisa Tambah'}. Qty WH boleh melebihi qty rinci.</p>}
+            </>
           ) : (
             <Skeleton w={200} h={14} />
           )}
@@ -230,17 +212,6 @@ export default function Rinci() {
         </div>
       </div>
 
-      {canDel && rows?.length > 0 && (
-        <div className="card toolbar" role="group" aria-label="Hapus data rinci">
-          <button className="btn danger" disabled={!pickedIds.length || delBusy} onClick={() => removeRows({ mode: 'row', ids: pickedIds }, { title: 'Hapus baris rinci terpilih?', message: `${num(pickedIds.length)} baris data rinci (beserta qty WH-nya) akan dihapus permanen.`, label: 'Hapus' }, `${num(pickedIds.length)} baris dihapus`)}>
-            <Trash2 size={17} aria-hidden="true" /> Hapus terpilih ({pickedIds.length})
-          </button>
-          <button className="btn ghost" disabled={delBusy} onClick={() => removeRows({ mode: 'po', t }, { title: 'Hapus semua data rinci PO ini?', message: `${num(rows.length)} baris data rinci PO ${data.po} beserta qty WH-nya akan dihapus permanen. PO di Data PO tetap ada.`, label: 'Hapus semua data rinci' }, 'Data rinci PO dihapus')}>
-            Hapus semua data rinci PO ini
-          </button>
-        </div>
-      )}
-
       {hidden.size > 0 && (
         <div className="col-hidden-bar" role="group" aria-label="Kolom yang disembunyikan">
           <span className="muted">Kolom disembunyikan:</span>
@@ -272,14 +243,9 @@ export default function Rinci() {
       ) : (
         <div className="card table-card">
           <div className="table-wrap">
-            <table>
+            <table className="rinci-table">
               <thead>
                 <tr>
-                  {canDel && (
-                    <th className="sel-col">
-                      <input type="checkbox" checked={allShownPicked} onChange={() => setSel(allShownPicked ? [] : shown.map((r) => r.id))} aria-label="Pilih semua baris" />
-                    </th>
-                  )}
                   {visible.map((c) => (
                     <th key={c.key} className={c.num ? 'r' : ''}>
                       <span className="th-flex">
@@ -294,12 +260,7 @@ export default function Rinci() {
               </thead>
               <tbody>
                 {shown.map((r, i) => (
-                  <tr key={r.id} className={pickedIds.includes(r.id) ? 'picked' : ''}>
-                    {canDel && (
-                      <td className="sel-col">
-                        <input type="checkbox" checked={pickedIds.includes(r.id)} onChange={() => toggleRow(r.id)} aria-label={`Pilih baris ${i + 1}`} />
-                      </td>
-                    )}
+                  <tr key={r.id}>
                     {visible.map((c) => (
                       <td key={c.key} className={`${c.num ? 'r tnum' : ''} ${c.key === 'whq' ? 'rw-td' : ''}`}>
                         {cell(c, r, i)}
@@ -310,7 +271,6 @@ export default function Rinci() {
               </tbody>
               <tfoot>
                 <tr>
-                  {canDel && <td className="sel-col" />}
                   {visible.map((c, idx) => (
                     <td key={c.key} className={c.num ? 'r tnum' : ''}>
                       {c.key === 'qty' || c.key === 'wh' ? num(totals[c.key]) : idx === 0 ? `Total ${num(shown.length)} baris` : ''}
@@ -322,7 +282,6 @@ export default function Rinci() {
           </div>
         </div>
       )}
-      {dialog}
     </>
   )
 }

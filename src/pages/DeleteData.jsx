@@ -12,7 +12,7 @@ export default function DeleteData() {
   const orders = useMemo(() => all.filter((o) => o.month === month), [all, month])
   const picked = sel.filter((id) => orders.some((o) => o.id === id))
 
-  if (!role.remove) return <NoAccess />
+  if (!role.rinciDel) return <NoAccess />
 
   const toggle = (id) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
   const toggleAll = () => setSel(picked.length === orders.length ? [] : orders.map((o) => o.id))
@@ -73,19 +73,27 @@ export default function DeleteData() {
       <div className="page-head">
         <div>
           <h1>Hapus Data</h1>
-          <Hint>Pilih PO yang ingin dihapus, atau hapus semua data satu bulan. Data rinci bisa dihapus tersendiri tanpa menghapus PO.</Hint>
+          <Hint>
+            {role.remove
+              ? 'Pilih PO yang ingin dihapus, atau hapus semua data satu bulan. Data rinci bisa dihapus tersendiri tanpa menghapus PO.'
+              : 'Pilih PO lalu hapus data rincinya (PO dan qty WH tetap ada), atau hapus semua data rinci satu bulan.'}
+          </Hint>
         </div>
         <MonthNav />
       </div>
 
       <div className="card toolbar">
-        <button className="btn danger" disabled={!picked.length || busy} onClick={delPicked}>
-          <Trash2 size={17} aria-hidden="true" /> Hapus terpilih ({picked.length})
-        </button>
-        <button className="btn ghost" disabled={!orders.length || busy} onClick={delMonth}>
-          Hapus semua {monthLabel(month)}
-        </button>
-        <button className="btn ghost" disabled={!rinciPicked.length || busy} onClick={delRinciPicked} title="Hapus hanya data rinci PO terpilih (PO tetap ada)">
+ {role.remove && (
+          <>
+            <button className="btn danger" disabled={!picked.length || busy} onClick={delPicked}>
+              <Trash2 size={17} aria-hidden="true" /> Hapus terpilih ({picked.length})
+            </button>
+            <button className="btn ghost" disabled={!orders.length || busy} onClick={delMonth}>
+              Hapus semua {monthLabel(month)}
+            </button>
+          </>
+        )}
+        <button className={role.remove ? 'btn ghost' : 'btn danger'} disabled={!rinciPicked.length || busy} onClick={delRinciPicked} title="Hapus hanya data rinci PO terpilih (PO tetap ada)">
           <Trash2 size={17} aria-hidden="true" /> Hapus data rinci terpilih ({rinciPicked.length})
         </button>
         <button className="btn ghost" disabled={!rinciMonth || busy} onClick={delRinciMonth} title="Hapus hanya data rinci satu bulan (PO tetap ada)">

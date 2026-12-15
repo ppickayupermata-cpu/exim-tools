@@ -15,7 +15,7 @@ export const GROUPS = [
       { path: 'revisi', label: 'Return Revisi', icon: RotateCcw, need: 'wh' },
       { path: 'upload', label: 'Upload Excel', icon: Upload, need: 'upload' },
       { path: 'edit', label: 'Edit Data', icon: SquarePen, need: 'edit' },
-      { path: 'hapus', label: 'Hapus Data', icon: Trash2, need: 'remove' },
+      { path: 'hapus', label: 'Hapus Data', icon: Trash2, need: 'rinciDel' },
       { path: 'riwayat', label: 'Riwayat', icon: History },
     ],
   },
