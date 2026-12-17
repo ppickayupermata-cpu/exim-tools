@@ -1,3 +1,5 @@
+import { Fill } from './Motion.jsx'
+import { gsap, reducedMotion } from '../lib/motion.js'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, CircleDashed, CircleDot, Info, Lock, RefreshCw, X } from 'lucide-react'
@@ -67,7 +69,7 @@ export function ProgressBar({ value, max, tone }) {
   const p = pct(value, max)
   return (
     <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}>
-      <span className={tone} style={{ transform: `scaleX(${p / 100})` }} />
+      <Fill mode="scale" pct={p} className={tone} />
     </div>
   )
 }
@@ -133,12 +135,20 @@ export function Modal({ title, onClose, children, tone }) {
   useEffect(() => {
     const prev = document.activeElement
     ref.current?.focus()
+    // animasi masuk alert: latar memudar, kotak naik + membesar halus
+    let tl
+    if (!reducedMotion() && ref.current) {
+      tl = gsap.timeline()
+      tl.fromTo(ref.current.parentElement, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.22, ease: 'power1.out', clearProps: 'opacity,visibility' }, 0)
+      tl.fromTo(ref.current, { y: 28, scale: 0.95, autoAlpha: 0 }, { y: 0, scale: 1, autoAlpha: 1, duration: 0.4, ease: 'back.out(1.5)', clearProps: 'transform,opacity,visibility' }, 0.02)
+    }
     const onKey = (e) => e.key === 'Escape' && closeRef.current()
     window.addEventListener('keydown', onKey)
     // kunci scroll halaman di belakang selama alert terbuka (agar yang bergulir adalah isi alert)
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
+      tl?.kill()
       document.body.style.overflow = prevOverflow
       window.removeEventListener('keydown', onKey)
       if (prev && prev !== document.body && document.contains(prev)) prev.focus?.()

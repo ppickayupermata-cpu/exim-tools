@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { gsap, reducedMotion, toastIn, useStagger } from '../lib/motion.js'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { ChevronDown, LogOut, Menu, X } from 'lucide-react'
 import { useApp } from './AppContext.jsx'
@@ -20,6 +21,15 @@ export default function Layout({ onLogout }) {
   const { toasts, user, role, error, clearError } = useApp()
 
   const toggleNav = () => setDrawer((v) => !v)
+  // perpindahan halaman: bagian utama muncul berurutan, tidak langsung "jatuh"
+  const mainRef = useStagger(':scope > .page-wrap > *', [pathname], { limit: 8, y: 18, stagger: 0.07, duration: 0.55 })
+  // menu samping: item masuk berurutan saat dibuka
+  useEffect(() => {
+    if (!drawer || reducedMotion()) return undefined
+    const items = document.querySelectorAll('.sidebar .nav-link, .sidebar .nav-group > button, .sidebar .user-box')
+    const tw = gsap.fromTo(items, { x: -18, autoAlpha: 0 }, { x: 0, autoAlpha: 1, duration: 0.4, stagger: 0.04, delay: 0.12, ease: 'power3.out', clearProps: 'transform,opacity,visibility' })
+    return () => tw.kill()
+  }, [drawer])
 
   useEffect(() => setDrawer(false), [pathname])
   // kunci scroll halaman saat menu overlay terbuka
@@ -102,7 +112,7 @@ export default function Layout({ onLogout }) {
             )}
           </span>
         </header>
-        <main className="main">
+        <main className="main" ref={mainRef}>
           {error && (
             <div className="notice err" role="alert">
               <span className="grow">{error}</span>
@@ -111,7 +121,7 @@ export default function Layout({ onLogout }) {
               </button>
             </div>
           )}
-          <div key={pathname} className="page">
+          <div key={pathname} className="page-wrap">
             <Outlet />
           </div>
         </main>
@@ -119,7 +129,7 @@ export default function Layout({ onLogout }) {
 
       <div className="toasts" role="status" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.kind}`}>
+          <div key={t.id} className={`toast ${t.kind}`} ref={toastIn}>
             {t.message}
           </div>
         ))}

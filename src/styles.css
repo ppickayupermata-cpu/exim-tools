@@ -785,3 +785,13 @@ td.po-cell:focus-within { outline: 2px solid var(--accent); outline-offset: -2px
 .rinci-table td.tnum, .rinci-table td.r { white-space: nowrap; }
 .rinci-table .rw-td { min-width: 190px; white-space: normal; }
 .rw-ctl input { width: 64px; }
+
+.mr-arc { margin-left: 8px; padding: 1px 8px; border-radius: 99px; background: #e8eaee; color: #4b5560; font-size: 0.68rem; font-weight: 700; vertical-align: middle; white-space: nowrap; }
+
+/* ---------- GSAP: animasi dikendalikan lewat JS, matikan versi CSS agar tidak dobel ---------- */
+.rise, .page, .toast { animation: none; }
+.modal-wrap, .modal { animation: none; }
+.progress span { transition: none; }
+.btn { transition: transform 0.12s ease-out, background-color 0.15s, box-shadow 0.15s; }
+.btn:not(:disabled):active { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) { .btn:not(:disabled):active { transform: none; } }

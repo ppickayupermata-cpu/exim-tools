@@ -18,7 +18,7 @@ const readMonth = () => {
 // Data disimpan di database server, jadi PPIC, Warehouse, dan Read Only melihat data yang sama.
 // Data dimuat ulang tiap 15 detik dan setiap tab dibuka kembali.
 export function AppProvider({ user, token, onUnauthorized, children }) {
-  const [data, setData] = useState({ orders: [], logs: [] })
+  const [data, setData] = useState({ orders: [], logs: [], archive: [] })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [month, setMonthState] = useState(readMonth() || currentMonth())
@@ -190,8 +190,10 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
       x.qty += o.qty
       m.set(o.month, x)
     }
+    // bulan yang semua PO-nya sudah dihapus tetap muncul bila masih punya arsip Return Revisi
+    for (const a of data.archive || []) if (!m.has(a.month)) m.set(a.month, { month: a.month, orders: 0, qty: 0 })
     return [...m.values()].sort((a, b) => a.month.localeCompare(b.month))
-  }, [data.orders])
+  }, [data.orders, data.archive])
 
   // jika bulan terpilih belum punya data, pindah ke bulan terdekat yang ada datanya
   const effectiveMonth = useMemo(() => {
@@ -210,7 +212,7 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
 
   const value = {
     user, role,
-    orders: data.orders, logs: data.logs, loading, error, clearError: () => setError(''), refresh,
+    orders: data.orders, logs: data.logs, archive: data.archive || [], loading, error, clearError: () => setError(''), refresh,
     months, month: effectiveMonth, setMonth,
     toasts, toast,
     setWh, setBroken, moveBroken, noteBroken, downloadTemplate, getRinci, setRinciWh, importRinci, importRows, updateOrder, addOrder, removeOrders, removeMonth, removeLogs, deleteRinci,

@@ -4,6 +4,7 @@ import { useApp } from '../components/AppContext.jsx'
 import BrokenCell from '../components/BrokenCell.jsx'
 import { Empty, Hint, MonthNav, NoAccess, SkeletonRows } from '../components/ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
+import { useStagger } from '../lib/motion.js'
 import { monthLabel, num } from '../lib/format.js'
 
 const FILTERS = [
@@ -21,6 +22,7 @@ export default function RevisiWH() {
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState('')
   const dq = useDebounced(q, 150).trim().toLowerCase()
+  const rowsRef = useStagger('tr', [loading, month, filter, dq], { limit: 25, y: 8, stagger: 0.02 })
 
   const rows = useMemo(
     () =>
@@ -102,7 +104,7 @@ export default function RevisiWH() {
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody ref={rowsRef}>
                 {rows.map((o) => (
                   <tr key={o.id}>
                     <td className="tnum">{o.po_buyer}</td>

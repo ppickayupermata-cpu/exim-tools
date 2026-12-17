@@ -73,6 +73,29 @@ export function ensureDb() {
           updated_at timestamptz not null default now()
         )`,
         db`alter table broken_glass add column if not exists resolved_at date`,
+        // arsip Return Revisi: salinan data revisi saat PO dihapus (backup), tetap tampil di Monitoring Return Revisi
+        db`create table if not exists revisi_arsip (
+          id bigserial primary key,
+          po_buyer text not null,
+          so_sap text not null,
+          buyer text not null default '',
+          order_qty integer not null default 0,
+          month text not null,
+          qty integer not null,
+          date date,
+          note text not null default '',
+          s_vendor integer not null default 0,
+          v_date date,
+          v_note text not null default '',
+          s_rr integer not null default 0,
+          rr_date date,
+          rr_note text not null default '',
+          s_done integer not null default 0,
+          resolved_at date,
+          deleted_by text,
+          deleted_at timestamptz not null default now()
+        )`,
+        db`create index if not exists revisi_arsip_month_idx on revisi_arsip (month)`,
         db`alter table broken_glass add column if not exists s_vendor integer not null default 0`,
         db`alter table broken_glass add column if not exists v_date date`,
         db`alter table broken_glass add column if not exists v_note text not null default ''`,
@@ -200,12 +223,13 @@ export function readRinciToken(token, username) {
 export async function loadAll(username) {
   const db = getSql()
   const seeBroken = true
-  const [o, l, br] = await Promise.all([
+  const [o, l, br, arc] = await Promise.all([
     db`select id, po_buyer, buyer, so_sap, qty, month, sheet, wh_qty, wh_updated_at, wh_by, to_char(sched, 'YYYY-MM-DD') as sched, created_at, (select count(*) from rinci r where r.po_buyer = orders.po_buyer and r.so_sap = orders.so_sap)::int as rinci_count from orders order by month, seq, id`,
     seeBroken
       ? db`select id, at, type, actor, detail from logs order by at desc limit 500`
       : db`select id, at, type, actor, detail from logs where type <> 'broken' order by at desc limit 500`,
     seeBroken ? db.query(`select order_id, ${BG_COLS} from broken_glass`) : Promise.resolve([]),
+    db.query(`select id, po_buyer, so_sap, buyer, order_qty, month, deleted_by, to_char(deleted_at, 'YYYY-MM-DD') as deleted_date, ${BG_COLS} from revisi_arsip order by deleted_at desc, id desc limit 2000`),
   ])
   const bmap = new Map(br.map((x) => [Number(x.order_id), x]))
   return {
@@ -216,5 +240,19 @@ export async function loadAll(username) {
       return r
     }),
     logs: l.map((x) => ({ id: x.id, at: x.at, type: x.type, by: x.actor, detail: x.detail })),
+    // revisi dari PO yang sudah dihapus (arsip/backup), bentuknya mirip order agar mudah ditampilkan
+    archive: arc.map((a) => ({
+      id: `a${a.id}`,
+      archived: true,
+      po_buyer: a.po_buyer,
+      so_sap: a.so_sap,
+      buyer: a.buyer,
+      qty: a.order_qty,
+      wh_qty: 0,
+      month: a.month,
+      deleted_by: a.deleted_by,
+      deleted_date: a.deleted_date,
+      ...brokenFields(a),
+    })),
   }
 }

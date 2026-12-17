@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { AlarmClock, Boxes, CheckCircle2, ClipboardCheck, PackageCheck, Sigma, Upload as UploadIcon } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
 import InfoKacaPanel from '../components/InfoKacaPanel.jsx'
+import { CountUp, Fill } from '../components/Motion.jsx'
+import { useStagger } from '../lib/motion.js'
 import { Empty, MonthNav, ProgressBar, Skeleton } from '../components/ui.jsx'
 import { dayDiff, fmtDate, isLate, monthLabel, num, pct, statusOf, timeAgo, todayISO } from '../lib/format.js'
 
@@ -12,7 +14,7 @@ function Stat({ icon: Icon, label, value, note, i }) {
       <Icon size={20} aria-hidden="true" />
       <div>
         <p className="stat-label">{label}</p>
-        <p className="stat-value tnum">{value}</p>
+        <p className="stat-value tnum">{typeof value === 'number' ? <CountUp value={value} format={(n) => num(Math.round(n))} /> : value}</p>
         {note && <p className="stat-note">{note}</p>}
       </div>
     </div>
@@ -119,7 +121,7 @@ function MonthDetail({ m }) {
                     </div>
                   )}
                   <div className="po-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, pct(o.wh_qty, o.qty))}>
-                    <span style={{ width: `${Math.min(100, pct(o.wh_qty, o.qty))}%` }} />
+                    <Fill pct={Math.min(100, pct(o.wh_qty, o.qty))} />
                   </div>
                 </li>
               ))}
@@ -131,7 +133,7 @@ function MonthDetail({ m }) {
 }
 
 export default function Dashboard() {
-  const { orders, months, month, loading, role } = useApp()
+  const { orders, archive, months, month, loading, role } = useApp()
 
   const s = useMemo(() => {
     const list = orders.filter((o) => o.month === month)
@@ -152,14 +154,15 @@ export default function Dashboard() {
 
   const monthRows = useMemo(() => buildMonths(orders, todayISO()), [orders])
   const cur = monthRows.find((m) => m.month === month)
+  const statsRef = useStagger('.stat', [loading, month], { y: 16, stagger: 0.07, duration: 0.5 })
 
   // Geser ke samping (tanpa scrollbar): slide 0 = Progres PO, slide 1 = Return Revisi
   const railRef = useRef(null)
   const slideRefs = useRef([])
   const [slide, setSlide] = useState(0)
   const revOut = useMemo(
-    () => orders.filter((o) => o.month === month).reduce((t, o) => t + (o.broken_wh || 0) + (o.broken_vendor || 0) + (o.broken_rr || 0), 0),
-    [orders, month],
+    () => [...orders, ...archive].filter((o) => o.month === month).reduce((t, o) => t + (o.broken_wh || 0) + (o.broken_vendor || 0) + (o.broken_rr || 0), 0),
+    [orders, archive, month],
   )
   const goSlide = useCallback((i) => {
     const el = railRef.current
@@ -206,16 +209,16 @@ export default function Dashboard() {
   return (
     <>
       {head}
-      <section className="stats" aria-label="Ringkasan">
+      <section className="stats" aria-label="Ringkasan" ref={statsRef}>
         {loading ? (
           Array.from({ length: 5 }, (_, i) => <StatSkeleton key={i} />)
         ) : (
           <>
-            <Stat i={0} icon={Boxes} label="Total PO" value={num(t.orders)} note={`${num(t.empty)} belum diisi`} />
-            <Stat i={1} icon={Sigma} label="Total QTY" value={num(t.qty)} />
-            <Stat i={2} icon={PackageCheck} label="Diterima WH" value={num(t.wh)} note={`${pct(t.wh, t.qty)}% dari QTY`} />
+            <Stat i={0} icon={Boxes} label="Total PO" value={t.orders} note={`${num(t.empty)} belum diisi`} />
+            <Stat i={1} icon={Sigma} label="Total QTY" value={t.qty} />
+            <Stat i={2} icon={PackageCheck} label="Diterima WH" value={t.wh} note={`${pct(t.wh, t.qty)}% dari QTY`} />
             <Stat i={3} icon={CheckCircle2} label="PO close" value={`${num(t.closed)} / ${num(t.orders)}`} note={`${num(t.partial)} sebagian`} />
-            <Stat i={4} icon={AlarmClock} label="PO telat" value={num(t.late)} note="lewat SCHEDULE ABE, belum penuh" />
+            <Stat i={4} icon={AlarmClock} label="PO telat" value={t.late} note="lewat SCHEDULE ABE, belum penuh" />
           </>
         )}
       </section>

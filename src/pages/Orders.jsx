@@ -5,6 +5,8 @@ import { useApp } from '../components/AppContext.jsx'
 import BrokenCell from '../components/BrokenCell.jsx'
 import { Empty, MonthNav, SkeletonRows, StatusCell } from '../components/ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
+import { useStagger } from '../lib/motion.js'
+import { Flash } from '../components/Motion.jsx'
 import { exportOrdersXlsx, orderToRow } from '../lib/exportExcel.js'
 import { fmtDate, isLate, monthLabel, num, statusOf, todayISO } from '../lib/format.js'
 
@@ -35,6 +37,7 @@ export default function Orders() {
   const [allMonths, setAllMonths] = useState(false)
   const [dismissed, setDismissed] = useState(readDismissed)
   const dq = useDebounced(q, 150).trim().toLowerCase()
+  const rowsRef = useStagger('tr', [loading, month, status, allMonths, dq], { limit: 25, y: 8, stagger: 0.02 })
   const global = allMonths && dq.length > 0
   const today = todayISO()
 
@@ -173,7 +176,7 @@ export default function Orders() {
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody ref={rowsRef}>
                 {orders.map((o, i) => (
                   <tr key={o.id} className={isClose(o) ? 'row-close' : isLate(o, today) ? 'row-late' : ''}>
                     <td className="muted hide-sm">{i + 1}</td>
@@ -211,7 +214,9 @@ export default function Orders() {
                     <td className="tnum">{o.so_sap}</td>
                     {global && <td>{monthLabel(o.month)}</td>}
                     <td className="r tnum">{num(o.qty)}</td>
-                    <td className="r tnum">{o.wh_qty ? num(o.wh_qty) : <span className="muted">-</span>}</td>
+                    <td className="r tnum">
+                      <Flash value={o.wh_qty}>{o.wh_qty ? num(o.wh_qty) : <span className="muted">-</span>}</Flash>
+                    </td>
                     <td className={`r tnum sisa ${o.qty - o.wh_qty > 0 ? 'open' : 'done'}`}>{num(Math.max(0, o.qty - o.wh_qty))}</td>
                     <td className={`sched ${isLate(o, today) ? 'late' : ''}`}>{o.sched ? fmtDate(o.sched) : <span className="muted">-</span>}</td>
                     <td>

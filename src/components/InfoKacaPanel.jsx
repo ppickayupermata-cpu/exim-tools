@@ -3,6 +3,8 @@ import { SearchX } from 'lucide-react'
 import { useApp } from './AppContext.jsx'
 import { Empty, Modal, Skeleton, SkeletonRows } from './ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
+import { Fill } from './Motion.jsx'
+import { useStagger } from '../lib/motion.js'
 import { dayDiff, fmtDate, monthLabel, num, pct, todayISO } from '../lib/format.js'
 
 // Posisi barang revisi: WH -> Vendor -> RR -> kembali ke QTY WH.
@@ -12,6 +14,7 @@ const POSITIONS = [
   { id: 'vendor', label: 'Di Vendor' },
   { id: 'rr', label: 'Di RR' },
   { id: 'done', label: 'Sudah kembali ke WH' },
+  { id: 'arsip', label: 'Arsip (PO sudah dihapus)' },
 ]
 
 const lastUpdate = (o) => [o.broken_date, o.broken_vendor_date, o.broken_rr_date, o.broken_resolved].filter(Boolean).sort().pop() || ''
@@ -57,15 +60,19 @@ function NotesModal({ order: o, onClose }) {
 
 // Panel Dashboard: Monitoring Return Revisi untuk bulan terpilih. Hanya melihat; input dilakukan Warehouse di menu Return Revisi.
 export default function InfoKacaPanel() {
-  const { orders: all, months, month, loading } = useApp()
+  const { orders: all, archive, months, month, loading } = useApp()
   const [q, setQ] = useState('')
   const [buyer, setBuyer] = useState('')
   const [pos, setPos] = useState('')
   const [notes, setNotes] = useState(null)
   const dq = useDebounced(q, 150).trim().toLowerCase()
   const today = todayISO()
+  const cardsRef = useStagger('.mr-card', [loading, month], { y: 14, stagger: 0.06 })
+  const rowsRef = useStagger('tbody tr', [loading, month, buyer, pos, dq], { limit: 20, y: 8, stagger: 0.025 })
 
-  const withRev = useMemo(() => all.filter((o) => o.month === month && o.broken_qty > 0), [all, month])
+  // arsip = revisi dari PO yang sudah dihapus; tetap ikut dimonitor
+  const withRev = useMemo(() => [...all, ...archive].filter((o) => o.month === month && o.broken_qty > 0), [all, archive, month])
+  const archCount = useMemo(() => withRev.filter((o) => o.archived).length, [withRev])
   const buyers = useMemo(() => [...new Set(withRev.map((o) => o.buyer).filter(Boolean))].sort(), [withRev])
   const sum = useMemo(() => {
     const t = (k) => withRev.reduce((s, o) => s + (o[k] || 0), 0)
@@ -80,6 +87,7 @@ export default function InfoKacaPanel() {
           if (pos === 'vendor' && !(o.broken_vendor > 0)) return false
           if (pos === 'rr' && !(o.broken_rr > 0)) return false
           if (pos === 'done' && !(o.broken_done > 0)) return false
+          if (pos === 'arsip' && !o.archived) return false
           if (!dq) return true
           return [o.po_buyer, o.so_sap].some((v) => String(v).toLowerCase().includes(dq))
         })
@@ -125,12 +133,15 @@ export default function InfoKacaPanel() {
       <div className="mr-head">
         <div>
           <h2>Monitoring Return Revisi</h2>
-          <p className="muted">{monthLabel(month)} · alur WH → Vendor → RR → kembali ke QTY WH</p>
+          <p className="muted">
+            {monthLabel(month)} · alur WH → Vendor → RR → kembali ke QTY WH
+            {archCount > 0 ? ` · ${num(archCount)} revisi dari PO yang sudah dihapus tetap tersimpan sebagai arsip` : ''}
+          </p>
         </div>
         <span className="muted">Data per {fmtDate(today)}</span>
       </div>
 
-      <div className="mr-cards" role="group" aria-label="Ringkasan posisi barang revisi">
+      <div className="mr-cards" role="group" aria-label="Ringkasan posisi barang revisi" ref={cardsRef}>
         <div className="mr-card">
           <span>Total revisi</span>
           <strong className="tnum">{num(sum.total)}</strong>
@@ -195,7 +206,7 @@ export default function InfoKacaPanel() {
       ) : (
         <div className="mr-panel">
           <div className="mr-scroll">
-            <table className="mr-table">
+            <table className="mr-table" ref={rowsRef}>
               <thead>
                 <tr>
                   <th>No. PO Buyer</th>
@@ -216,7 +227,14 @@ export default function InfoKacaPanel() {
                   const p = pct(o.broken_done, o.broken_qty)
                   return (
                     <tr key={o.id}>
-                      <td data-label="No. PO Buyer" className="mr-po tnum">{o.po_buyer}</td>
+                      <td data-label="No. PO Buyer" className="mr-po tnum">
+                        {o.po_buyer}
+                        {o.archived && (
+                          <span className="mr-arc" title={`PO dihapus ${o.deleted_date ? fmtDate(o.deleted_date) : ''}${o.deleted_by ? ` oleh ${o.deleted_by}` : ''}`}>
+                            Arsip
+                          </span>
+                        )}
+                      </td>
                       <td data-label="Buyer">{o.buyer || '-'}</td>
                       <td data-label="No. SO SAP" className="tnum">{o.so_sap}</td>
                       <td data-label="Qty PO" className="r tnum">{num(o.qty)}</td>
@@ -228,7 +246,7 @@ export default function InfoKacaPanel() {
                           {num(o.broken_done)} dari {num(o.broken_qty)}
                         </div>
                         <div className="mr-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}>
-                          <span style={{ width: `${p}%` }} />
+                          <Fill pct={p} />
                         </div>
                       </td>
                       <td data-label="Update terakhir">

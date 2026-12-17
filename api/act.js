@@ -398,7 +398,14 @@ export default async function handler(req, res) {
       case 'removeOrders': { // hapus PO terpilih (PPIC)
         if (!role.remove) return forbid()
         const list = ids(b.ids)
-        const gone = await db`delete from orders where id::text in (select jsonb_array_elements_text(${list}::jsonb)) returning po_buyer`
+        // salin data revisi (Return Revisi) ke arsip dalam satu perintah yang sama dengan penghapusan PO
+        const gone = await db`with arc as (
+            insert into revisi_arsip (po_buyer, so_sap, buyer, order_qty, month, qty, date, note, s_vendor, v_date, v_note, s_rr, rr_date, rr_note, s_done, resolved_at, deleted_by)
+            select o.po_buyer, o.so_sap, o.buyer, o.qty, o.month, bg.qty, bg.date, bg.note, bg.s_vendor, bg.v_date, bg.v_note, bg.s_rr, bg.rr_date, bg.rr_note, bg.s_done, bg.resolved_at, ${user.username}
+            from broken_glass bg join orders o on o.id = bg.order_id
+            where o.id::text in (select jsonb_array_elements_text(${list}::jsonb))
+            returning 1)
+          delete from orders where id::text in (select jsonb_array_elements_text(${list}::jsonb)) returning po_buyer`
         if (gone.length) await logQ(db, 'hapus', user.username, `${clip(b.reason, 60) || 'Hapus manual'}: ${gone.length} PO (${gone.slice(0, 5).map((x) => x.po_buyer).join(', ')}${gone.length > 5 ? ', ...' : ''})`)
         return send(res, 200, { ok: true, removed: gone.length })
       }
@@ -406,7 +413,13 @@ export default async function handler(req, res) {
       case 'removeMonth': { // hapus semua PO dalam satu bulan (PPIC)
         if (!role.remove) return forbid()
         if (!MONTH_RE.test(b.month || '')) return send(res, 400, { error: 'Bulan tidak valid.' })
-        const gone = await db`delete from orders where month = ${b.month} returning id`
+        const gone = await db`with arc as (
+            insert into revisi_arsip (po_buyer, so_sap, buyer, order_qty, month, qty, date, note, s_vendor, v_date, v_note, s_rr, rr_date, rr_note, s_done, resolved_at, deleted_by)
+            select o.po_buyer, o.so_sap, o.buyer, o.qty, o.month, bg.qty, bg.date, bg.note, bg.s_vendor, bg.v_date, bg.v_note, bg.s_rr, bg.rr_date, bg.rr_note, bg.s_done, bg.resolved_at, ${user.username}
+            from broken_glass bg join orders o on o.id = bg.order_id
+            where o.month = ${b.month}
+            returning 1)
+          delete from orders where month = ${b.month} returning id`
         if (gone.length) await logQ(db, 'hapus', user.username, `Hapus satu bulan ${b.month}: ${gone.length} PO`)
         return send(res, 200, { ok: true, removed: gone.length })
       }

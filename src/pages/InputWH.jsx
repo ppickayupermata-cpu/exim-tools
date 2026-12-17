@@ -4,6 +4,8 @@ import { useApp } from '../components/AppContext.jsx'
 import DownloadMonthButton from '../components/DownloadMonthButton.jsx'
 import { Empty, Hint, Modal, MonthNav, NoAccess, SkeletonRows, StatusCell } from '../components/ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
+import { useStagger } from '../lib/motion.js'
+import { Flash } from '../components/Motion.jsx'
 import { fmtDate, monthLabel, num, scheduleNote, statusOf } from '../lib/format.js'
 
 // batas qty WH = QTY PO dikurangi revisi yang belum kembali ke WH (masih di WH/Vendor/RR)
@@ -69,7 +71,7 @@ function WhRow({ order, index, showMonth, onSaved, onOver, canAdd, canEdit }) {
       <td className="r tnum">{num(order.qty)}</td>
       <td className="wh-cell">
         <div className="wh-now tnum">
-          Total WH <b>{num(order.wh_qty)}</b>
+          Total WH <Flash value={order.wh_qty}><b>{num(order.wh_qty)}</b></Flash>
         </div>
         <div className="wh-input">
           <input
@@ -126,6 +128,7 @@ export default function InputWH() {
   const [over, setOver] = useState(null)
   const [busyFix, setBusyFix] = useState(false)
   const dq = useDebounced(q, 150).trim().toLowerCase()
+  const rowsRef = useStagger('tr', [loading, month, dq], { limit: 25, y: 8, stagger: 0.02 })
   const global = allMonths && dq.length > 0
 
   const orders = useMemo(
@@ -235,7 +238,7 @@ export default function InputWH() {
                   <th className="hide-sm">Status</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody ref={rowsRef}>
                 {orders.map((o, i) => (
                   <WhRow key={o.id} order={o} index={i} showMonth={global} onSaved={saved} onOver={setOver} canAdd={role.wh} canEdit={role.whEdit} />
                 ))}

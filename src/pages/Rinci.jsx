@@ -4,6 +4,8 @@ import { Download, Eye, EyeOff, Pencil, Plus, Search, SearchX } from 'lucide-rea
 import { useApp } from '../components/AppContext.jsx'
 import { Empty, Skeleton, SkeletonRows } from '../components/ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
+import { useStagger } from '../lib/motion.js'
+import { Flash } from '../components/Motion.jsx'
 import { exportRinciXlsx } from '../lib/exportExcel.js'
 import { fmtDate, num } from '../lib/format.js'
 
@@ -48,7 +50,7 @@ function WhCell({ row, canAdd, canEdit, onAct }) {
   return (
     <div className="rw-cell">
       <div className="rw-now tnum">
-        Total <b>{num(row.wh_qty)}</b>
+        Total <Flash value={row.wh_qty}><b>{num(row.wh_qty)}</b></Flash>
         {row.qty !== null && <span className="muted"> / {num(row.qty)}</span>}
         {row.qty !== null && row.wh_qty > row.qty && <span className="rw-over">Lebih {num(row.wh_qty - row.qty)}</span>}
       </div>
@@ -88,6 +90,7 @@ export default function Rinci() {
   const [q, setQ] = useState('')
   const [hidden, setHidden] = useState(readHidden)
   const dq = useDebounced(q, 150).trim().toLowerCase()
+  const rowsRef = useStagger('tr', [data, dq], { limit: 25, y: 8, stagger: 0.02 })
   const order = data ? orders.find((o) => o.po_buyer === data.po && o.so_sap === data.so) : null
 
   useEffect(() => {
@@ -258,7 +261,7 @@ export default function Rinci() {
                   ))}
                 </tr>
               </thead>
-              <tbody>
+              <tbody ref={rowsRef}>
                 {shown.map((r, i) => (
                   <tr key={r.id}>
                     {visible.map((c) => (

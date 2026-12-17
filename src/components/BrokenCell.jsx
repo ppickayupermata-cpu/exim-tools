@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { CheckCheck, MessageSquareText, Pencil } from 'lucide-react'
 import { useApp } from './AppContext.jsx'
 import BrokenModal, { NoteModal, QuickMoveModal } from './BrokenModal.jsx'
+import { Flash } from './Motion.jsx'
 import { fmtDate, num } from '../lib/format.js'
 
 // Kolom "Return Revisi": WH | Vendor | RR. Tiap kotak: a = qty, b = tombol edit (pensil), c = centang 2 (pindahkan semua ke tahap berikut),
@@ -28,7 +29,9 @@ export default function BrokenCell({ order: o, readOnly = false }) {
           const note = s.note(o)
           return (
             <div key={s.key} className={`rr-sub ${q > 0 ? 'has' : ''}`}>
-              <div className="rr-a tnum" title={`Qty di ${s.label}`}>{q > 0 ? num(q) : <span className="muted">-</span>}</div>
+              <div className="rr-a tnum" title={`Qty di ${s.label}`}>
+                <Flash value={q}>{q > 0 ? num(q) : <span className="muted">-</span>}</Flash>
+              </div>
               {canEdit && (
                 <div className="rr-btns">
                   <button type="button" className="icon-btn rev-add" disabled={!canPencil[s.key]} onClick={() => setModal({ type: 'edit', stage: s.key })} title={s.key === 'wh' ? 'Input / ubah qty revisi di WH' : s.key === 'vendor' ? 'Input qty dikirim ke Vendor' : 'Input qty masuk RR / kembali ke WH'} aria-label={`Edit kolom ${s.label} PO ${o.po_buyer}`}>
