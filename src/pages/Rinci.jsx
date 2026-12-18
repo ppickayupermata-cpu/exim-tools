@@ -5,7 +5,7 @@ import { useApp } from '../components/AppContext.jsx'
 import { Empty, Skeleton, SkeletonRows } from '../components/ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
 import { useStagger } from '../lib/motion.js'
-import { Flash } from '../components/Motion.jsx'
+import { CountUp, Fill, Flash } from '../components/Motion.jsx'
 import { exportRinciXlsx } from '../lib/exportExcel.js'
 import { fmtDate, num } from '../lib/format.js'
 
@@ -137,6 +137,12 @@ export default function Rinci() {
   }
 
   const rows = data?.rows
+  // rekonsiliasi: total WH di Input WH (level PO) dibanding total qty WH yang tercatat di data rinci
+  const rinciWh = (rows || []).reduce((s, r) => s + (r.wh_qty || 0), 0)
+  const rinciQty = (rows || []).reduce((s, r) => s + (r.qty || 0), 0)
+  const poWh = order ? order.wh_qty : null
+  const gap = poWh === null ? null : poWh - rinciWh // > 0: belum tercatat di rinci, < 0: rinci melebihi total WH
+  const gapState = gap === null ? 'na' : poWh === 0 && rinciWh === 0 ? 'idle' : gap === 0 ? 'ok' : 'bad'
   const shown = useMemo(() => (rows || []).filter((r) => !dq || [r.kode, r.deskripsi, r.ket].some((v) => String(v).toLowerCase().includes(dq))), [rows, dq])
   const visible = COLS.filter((c) => !hidden.has(c.key))
   const totals = {
@@ -187,6 +193,58 @@ export default function Rinci() {
         </div>
       </div>
 
+      {rows && rows.length > 0 && (
+        <section className={`gap-banner ${gapState}`} role="status" aria-label="Selisih total WH dengan data rinci">
+          <div className="gap-top">
+            <span className="gap-pill">
+              {gapState === 'na' && 'Belum bisa dibandingkan'}
+              {gapState === 'idle' && 'Belum ada qty WH'}
+              {gapState === 'ok' && 'Sinkron · tidak ada selisih'}
+              {gapState === 'bad' && (
+                <>
+                  Selisih&nbsp;<Flash value={gap}>{gap > 0 ? '+' : '−'}{num(Math.abs(gap))}</Flash>
+                </>
+              )}
+            </span>
+            <p className="gap-text">
+              {gapState === 'na' && 'PO ini belum ada di Data PO, jadi total WH tidak bisa dibandingkan.'}
+              {gapState === 'idle' && 'Total WH di Input WH dan data rinci sama-sama masih 0.'}
+              {gapState === 'ok' && `Total WH ${num(poWh)} sama dengan qty yang tercatat di data rinci.`}
+              {gapState === 'bad' && gap > 0 && `Total WH (Input WH) ${num(poWh)}, tetapi baru ${num(rinciWh)} yang tercatat di data rinci. ${num(gap)} belum dicatat per baris.`}
+              {gapState === 'bad' && gap < 0 && `Data rinci mencatat ${num(rinciWh)}, melebihi total WH (Input WH) ${num(poWh)} sebanyak ${num(-gap)}. Periksa input WH atau data rinci.`}
+            </p>
+          </div>
+          {poWh !== null && (
+            <>
+              <dl className="gap-nums tnum">
+                <div>
+                  <dt>Total WH (Input WH)</dt>
+                  <dd><CountUp value={poWh} format={(n) => num(Math.round(n))} /></dd>
+                </div>
+                <div>
+                  <dt>Tercatat di data rinci</dt>
+                  <dd><CountUp value={rinciWh} format={(n) => num(Math.round(n))} /></dd>
+                </div>
+                <div>
+                  <dt>Selisih</dt>
+                  <dd className="gap-val">{gap === 0 ? '0' : `${gap > 0 ? '+' : '−'}${num(Math.abs(gap))}`}</dd>
+                </div>
+                <div>
+                  <dt>Total qty rinci / QTY PO</dt>
+                  <dd className={rinciQty === order.qty ? '' : 'warn'}>{num(rinciQty)} / {num(order.qty)}</dd>
+                </div>
+              </dl>
+              {poWh > 0 && (
+                <div className="gap-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round((rinciWh / poWh) * 100))} title="Persentase total WH yang sudah dicatat per baris di data rinci">
+                  <Fill pct={Math.min(100, (rinciWh / poWh) * 100)} />
+                </div>
+              )}
+              <p className="gap-help muted">Total WH berasal dari menu Input WH (level PO). Qty per baris dicatat Warehouse di kolom Input WH tabel di bawah. Selisih 0 berarti keduanya cocok.</p>
+            </>
+          )}
+        </section>
+      )}
+
       <div className="card rinci-head">
         {!data ? (
           <Skeleton h={48} />
@@ -196,7 +254,7 @@ export default function Rinci() {
           <dl className="rinci-meta tnum">
             <div><dt>Buyer</dt><dd>{order.buyer || '-'}</dd></div>
             <div><dt>QTY PO</dt><dd>{num(order.qty)}</dd></div>
-            <div><dt>WH</dt><dd>{num(order.wh_qty)}</dd></div>
+            <div><dt>WH (Input WH)</dt><dd>{num(order.wh_qty)}</dd></div>
             <div><dt>Sisa</dt><dd>{num(Math.max(0, order.qty - order.wh_qty))}</dd></div>
             <div><dt>Schedule ABE</dt><dd>{order.sched ? fmtDate(order.sched) : '-'}</dd></div>
           </dl>
