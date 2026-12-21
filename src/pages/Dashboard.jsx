@@ -67,10 +67,27 @@ function buildMonths(orders, today) {
   return list.sort((a, b) => a.u.rank - b.u.rank || (a.nearest || '9').localeCompare(b.nearest || '9') || b.month.localeCompare(a.month))
 }
 
-function MonthDetail({ m }) {
+// Filter status daftar PO di Dashboard (sama dengan tombol status di Data PO)
+const STATUS_FILTERS = [
+  { id: '', label: 'Semua' },
+  { id: 'close', label: 'Close' },
+  { id: 'partial', label: 'Sebagian' },
+  { id: 'empty', label: 'Belum diisi' },
+  { id: 'late', label: 'Telat' },
+]
+const matchStatus = (o, f, today) => {
+  if (!f) return true
+  if (f === 'late') return isLate(o, today)
+  if (f === 'partial') return statusOf(o) === 'partial' || statusOf(o) === 'over'
+  return statusOf(o) === f
+}
+
+function MonthDetail({ m, filter }) {
+  const today = todayISO()
+  const shownItems = useMemo(() => m.items.filter((it) => matchStatus(it.o, filter, today)), [m, filter, today])
   const groups = useMemo(() => {
     const g = new Map()
-    for (const it of m.items) {
+    for (const it of shownItems) {
       const k = it.o.buyer || '-'
       const x = g.get(k) || { buyer: k, qty: 0, wh: 0, items: [] }
       x.qty += it.o.qty
@@ -79,13 +96,19 @@ function MonthDetail({ m }) {
       g.set(k, x)
     }
     return [...g.values()].sort((a, b) => a.items[0].u.rank - b.items[0].u.rank || a.buyer.localeCompare(b.buyer))
-  }, [m])
+  }, [shownItems])
   return (
     <div className="mdet">
         <p className="muted tnum">
           {num(m.items.length)} PO · diterima {num(m.wh)} / {num(m.qty)} ({pct(m.wh, m.qty)}%) · {num(m.open)} belum penuh
           {m.revOpen > 0 && <> · revisi belum kembali ke WH {num(m.revOpen)}</>}
         </p>
+        {filter && (
+          <p className="pf-info tnum" role="status">
+            Filter <b>{STATUS_FILTERS.find((f) => f.id === filter)?.label}</b>: menampilkan {num(shownItems.length)} dari {num(m.items.length)} PO
+          </p>
+        )}
+        {!shownItems.length && <p className="muted pf-empty">Tidak ada PO dengan status ini di bulan ini.</p>}
         {groups.map((g) => (
           <section key={g.buyer} className="mdet-group">
             <div className="mdet-head">
@@ -154,6 +177,13 @@ export default function Dashboard() {
 
   const monthRows = useMemo(() => buildMonths(orders, todayISO()), [orders])
   const cur = monthRows.find((m) => m.month === month)
+  const [pf, setPf] = useState('') // filter status daftar PO di kartu Progres
+  const pfCounts = useMemo(() => {
+    const today = todayISO()
+    const c = {}
+    for (const f of STATUS_FILTERS) c[f.id] = (cur?.items || []).filter((it) => matchStatus(it.o, f.id, today)).length
+    return c
+  }, [cur])
   const statsRef = useStagger('.stat', [loading, month], { y: 16, stagger: 0.07, duration: 0.5 })
 
   // Geser ke samping (tanpa scrollbar): slide 0 = Progres PO, slide 1 = Return Revisi
@@ -238,7 +268,17 @@ export default function Dashboard() {
           <div className="dash-slide" ref={(el) => (slideRefs.current[0] = el)}>
       <section className="split">
         <div className="card rise" style={{ '--i': 4 }}>
-          <h2>Progres {monthLabel(month)}</h2>
+          <div className="pf-head">
+            <h2>Progres {monthLabel(month)}</h2>
+            <div className="pf-chips" role="group" aria-label="Filter status PO">
+              {STATUS_FILTERS.map((f) => (
+                <button key={f.id} type="button" className={`chip ${pf === f.id ? 'on' : ''}`} onClick={() => setPf(f.id)} aria-pressed={pf === f.id} disabled={loading}>
+                  {f.label}
+                  {!loading && cur && <span className="pf-count tnum">{pfCounts[f.id]}</span>}
+                </button>
+              ))}
+            </div>
+          </div>
           {loading ? (
             <div className="stack">
               {Array.from({ length: 5 }, (_, i) => <Skeleton key={i} h={34} />)}
@@ -252,7 +292,7 @@ export default function Dashboard() {
                 </span>
               </div>
               <ProgressBar value={cur.wh} max={cur.qty} tone={BAR_TONE[cur.u.tone] || ''} />
-              <MonthDetail m={cur} />
+              <MonthDetail m={cur} filter={pf} />
             </>
           ) : (
             <p className="muted">Belum ada data PO di {monthLabel(month)}.</p>

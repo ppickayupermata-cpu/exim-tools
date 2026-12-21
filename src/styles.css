@@ -818,3 +818,14 @@ td.po-cell:focus-within { outline: 2px solid var(--accent); outline-offset: -2px
 .gap-bar span { display: block; height: 100%; border-radius: 99px; background: #1b7a38; }
 .gap-banner.bad .gap-bar span { background: #c62828; }
 .gap-help { margin: 0; font-size: 0.78rem; }
+
+/* ---------- Dashboard: filter status daftar PO ---------- */
+.pf-head { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.pf-head h2 { margin: 0; }
+.pf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pf-chips .chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 0.82rem; }
+.pf-chips .chip:disabled { opacity: 0.5; cursor: default; }
+.pf-count { min-width: 20px; padding: 0 6px; border-radius: 99px; background: rgba(35, 47, 62, 0.12); font-size: 0.72rem; font-weight: 700; text-align: center; line-height: 1.5; }
+.pf-chips .chip.on .pf-count { background: rgba(255, 255, 255, 0.25); }
+.pf-info { margin: 0; padding: 6px 10px; border-radius: var(--r-sm); background: #eef3ff; color: #1f3f8f; font-size: 0.82rem; }
+.pf-empty { text-align: center; padding: 18px 0; }
