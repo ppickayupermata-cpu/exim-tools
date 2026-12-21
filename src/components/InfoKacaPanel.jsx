@@ -25,11 +25,8 @@ function relDay(iso, today) {
   return d < 0 ? `${-d} hari lalu` : `${d} hari lagi`
 }
 const outstanding = (o) => (o.broken_wh || 0) + (o.broken_vendor || 0) + (o.broken_rr || 0)
-const notesOf = (o) => [
-  { label: 'WH', qty: o.broken_wh, date: o.broken_date, note: o.broken_note },
-  { label: 'Vendor', qty: o.broken_vendor, date: o.broken_vendor_date, note: o.broken_vendor_note },
-  { label: 'RR', qty: o.broken_rr, date: o.broken_rr_date, note: o.broken_rr_note },
-].filter((x) => x.note)
+// satu keterangan bersama untuk WH, Vendor, dan RR
+const notesOf = (o) => (o.broken_note ? [{ label: 'Keterangan', qty: o.broken_qty, date: o.broken_date, note: o.broken_note }] : [])
 
 function NotesModal({ order: o, onClose }) {
   const list = notesOf(o)

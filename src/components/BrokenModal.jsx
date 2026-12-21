@@ -18,7 +18,6 @@ function Info({ o }) {
   )
 }
 
-// Satu bagian form pemindahan qty antar kolom (WH -> Vendor -> RR -> QTY WH). Tidak bisa mundur.
 function MoveSection({ o, from, title, intro, max, dateLabel, withNote, action, onDone, setErr, preview }) {
   const { moveBroken, toast } = useApp()
   const [qty, setQty] = useState(max > 0 ? String(max) : '')
@@ -57,10 +56,17 @@ function MoveSection({ o, from, title, intro, max, dateLabel, withNote, action, 
             <input id={`mv-${from}-date`} type="date" value={date} onChange={(e) => { setDate(e.target.value); setErr('') }} />
           </div>
           {withNote && (
-            <div className="field">
-              <label htmlFor={`mv-${from}-note`}>Keterangan (opsional)</label>
-              <input id={`mv-${from}-note`} type="text" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
-            </div>
+            <>
+              {o.broken_note && (
+                <p className="rr-carry">
+                  <b>Keterangan terbawa:</b> {o.broken_note}
+                </p>
+              )}
+              <div className="field">
+                <label htmlFor={`mv-${from}-note`}>Tambah keterangan (opsional)</label>
+                <input id={`mv-${from}-note`} type="text" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Kosongkan bila tidak ada tambahan; keterangan di atas tetap terbawa" />
+              </div>
+            </>
           )}
           {preview && n > 0 && (
             <p className="muted tnum">
@@ -76,44 +82,47 @@ function MoveSection({ o, from, title, intro, max, dateLabel, withNote, action, 
   )
 }
 
-// Ubah tanggal & keterangan kolom Vendor / RR (qty hanya berubah lewat pemindahan)
 function NoteSection({ o, stage, setErr, onDone }) {
   const { noteBroken, toast } = useApp()
   const curDate = stage === 'vendor' ? o.broken_vendor_date : o.broken_rr_date
-  const curNote = stage === 'vendor' ? o.broken_vendor_note : o.broken_rr_note
   const [date, setDate] = useState(curDate || todayISO())
-  const [note, setNote] = useState(curNote || '')
+  const [full, setFull] = useState(o.broken_note || '')
+  const [extra, setExtra] = useState('')
   const [busy, setBusy] = useState(false)
-  async function submit() {
+  async function go(how) {
+    if (how === 'append' && !extra.trim()) return setErr('Isi keterangan yang ingin ditambahkan.')
     setBusy(true)
-    const r = await noteBroken(o.id, stage, date, note.trim())
+    const r = await noteBroken(o.id, stage, date, how === 'append' ? extra.trim() : full.trim(), how)
     setBusy(false)
     if (r.error) return setErr(r.error)
-    toast(`Data ${NAMES[stage]} tersimpan`)
+    toast(how === 'append' ? 'Keterangan ditambahkan' : 'Keterangan diganti')
     onDone()
   }
   return (
     <section className="rr-sec">
-      <h3>Ubah tanggal &amp; keterangan {NAMES[stage]}</h3>
+      <h3>Keterangan &amp; tanggal {NAMES[stage]}</h3>
       <div className="field">
-        <label htmlFor={`nt-${stage}-date`}>Tanggal</label>
+        <label htmlFor={`nt-${stage}-date`}>Tanggal {NAMES[stage]}</label>
         <input id={`nt-${stage}-date`} type="date" value={date} onChange={(e) => { setDate(e.target.value); setErr('') }} />
       </div>
       <div className="field">
-        <label htmlFor={`nt-${stage}-note`}>Keterangan</label>
-        <input id={`nt-${stage}-note`} type="text" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
+        <label htmlFor={`nt-${stage}-full`}>Keterangan saat ini</label>
+        <textarea id={`nt-${stage}-full`} rows={3} maxLength={1000} value={full} onChange={(e) => setFull(e.target.value)} />
       </div>
-      <button className="btn ghost" onClick={submit} disabled={busy}>
-        Simpan
+      <button className="btn ghost" onClick={() => go('replace')} disabled={busy}>
+        Ganti keterangan
+      </button>
+      <div className="field">
+        <label htmlFor={`nt-${stage}-extra`}>Tambah keterangan baru</label>
+        <input id={`nt-${stage}-extra`} type="text" maxLength={500} value={extra} onChange={(e) => { setExtra(e.target.value); setErr('') }} placeholder={`mis. sudah diterima vendor, estimasi selesai…`} />
+      </div>
+      <button className="btn primary" onClick={() => go('append')} disabled={busy}>
+        Tambah keterangan
       </button>
     </section>
   )
 }
 
-// Tombol pensil (b) pada tiap kolom Return Revisi.
-//  - WH: input / ubah qty revisi (kaca pecah) -> mengurangi qty WH.
-//  - Vendor: input berapa qty dari WH yang dikirim ke Vendor (maks. qty di kolom WH).
-//  - RR: input berapa qty dari Vendor yang masuk RR (maks. qty di kolom Vendor), dan kembalikan RR ke QTY WH.
 export default function BrokenModal({ order: o, stage, onClose }) {
   const { setBroken, toast } = useApp()
   const [qty, setQty] = useState(o.broken_wh ? String(o.broken_wh) : '')
@@ -144,7 +153,6 @@ export default function BrokenModal({ order: o, stage, onClose }) {
         {stage === 'wh' && (
           <section className="rr-sec">
             <h3>Data kolom WH</h3>
-            <p className="muted">Qty revisi (kaca pecah) otomatis mengurangi qty WH dan menambah sisa PO.</p>
             <div className="field">
               <label htmlFor="rr-qty">Qty revisi di WH</label>
               <input id="rr-qty" type="number" inputMode="numeric" min="0" value={qty} onChange={(e) => { setQty(e.target.value); setErr('') }} placeholder="0" />
@@ -154,8 +162,8 @@ export default function BrokenModal({ order: o, stage, onClose }) {
               <input id="rr-date" type="date" value={date} onChange={(e) => { setDate(e.target.value); setErr('') }} />
             </div>
             <div className="field">
-              <label htmlFor="rr-note">Keterangan (opsional)</label>
-              <input id="rr-note" type="text" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder="mis. pecah saat handling" />
+              <label htmlFor="rr-note">Keterangan (opsional, terbawa ke Vendor dan RR)</label>
+              <textarea id="rr-note" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="mis. pecah saat handling" />
             </div>
             {qty.trim() !== '' && Number.isFinite(n0) && deduct !== 0 && (
               <p className="muted tnum">
@@ -176,7 +184,7 @@ export default function BrokenModal({ order: o, stage, onClose }) {
               intro="Qty pindah dari WH ke Vendor. Tidak bisa dikembalikan ke kolom sebelumnya."
               dateLabel="Tanggal masuk Vendor" withNote action="Kirim ke Vendor"
             />
-            {o.broken_vendor > 0 && <NoteSection o={o} stage="vendor" setErr={setErr} onDone={onClose} />}
+            {(o.broken_vendor > 0 || o.broken_rr > 0 || o.broken_done > 0 || o.broken_note) && <NoteSection o={o} stage="vendor" setErr={setErr} onDone={onClose} />}
           </>
         )}
 
@@ -196,7 +204,7 @@ export default function BrokenModal({ order: o, stage, onClose }) {
                 dateLabel="Tanggal kembali ke WH" action="Update ke WH"
               />
             )}
-            {o.broken_rr > 0 && <NoteSection o={o} stage="rr" setErr={setErr} onDone={onClose} />}
+            {(o.broken_rr > 0 || o.broken_vendor > 0 || o.broken_done > 0 || o.broken_note) && <NoteSection o={o} stage="rr" setErr={setErr} onDone={onClose} />}
           </>
         )}
         {err && <p className="field-error" role="alert">{err}</p>}
@@ -210,7 +218,6 @@ export default function BrokenModal({ order: o, stage, onClose }) {
   )
 }
 
-// Tombol centang 2 (c): pindahkan SEMUA qty kolom ini ke tahap berikutnya (quick migrate), cukup konfirmasi tanggal.
 export function QuickMoveModal({ order: o, stage, onClose }) {
   const { moveBroken, toast } = useApp()
   const qty = { wh: o.broken_wh, vendor: o.broken_vendor, rr: o.broken_rr }[stage] || 0
@@ -262,7 +269,6 @@ export function QuickMoveModal({ order: o, stage, onClose }) {
   )
 }
 
-// Alert tampilan lengkap keterangan (tombol komentar di kolom Return Revisi).
 export function NoteModal({ order: o, label, qty, date, note, onClose }) {
   return (
     <Modal title={`Keterangan · ${label}`} onClose={onClose}>

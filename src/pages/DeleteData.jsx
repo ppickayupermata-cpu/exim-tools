@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
-import { Empty, Hint, MonthNav, NoAccess, SkeletonRows, StatusBadge, useConfirm } from '../components/ui.jsx'
+import { Empty, MonthNav, NoAccess, SkeletonRows, StatusBadge, useConfirm } from '../components/ui.jsx'
 import { monthLabel, num } from '../lib/format.js'
 
 export default function DeleteData() {
@@ -73,11 +73,6 @@ export default function DeleteData() {
       <div className="page-head">
         <div>
           <h1>Hapus Data</h1>
-          <Hint>
-            {role.remove
-              ? 'Pilih PO yang ingin dihapus, atau hapus semua data satu bulan. Data rinci bisa dihapus tersendiri tanpa menghapus PO.'
-              : 'Pilih PO lalu hapus data rincinya (PO dan qty WH tetap ada), atau hapus semua data rinci satu bulan.'}
-          </Hint>
         </div>
         <MonthNav />
       </div>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, Save, Undo2 } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
-import { Empty, Hint, Modal, MonthNav, NoAccess, SkeletonRows, useConfirm } from '../components/ui.jsx'
+import { Empty, Modal, MonthNav, NoAccess, SkeletonRows, useConfirm } from '../components/ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
 import { monthChoices, monthLabel, num } from '../lib/format.js'
 
@@ -23,7 +23,7 @@ function EditRow({ order, index, months, confirm, canWh }) {
   useEffect(() => {
     setF(fromOrder(order))
     setErr('')
-  }, [sig]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sig])
   const dirty = JSON.stringify(f) !== sig
   const set = (k) => (e) => {
     setF((x) => ({ ...x, [k]: e.target.value }))
@@ -215,7 +215,6 @@ export default function EditData() {
       <div className="page-head">
         <div>
           <h1>Edit Data</h1>
-          <Hint>Ubah NO. PO BUYER, BUYER, NO. SO SAP, QTY, SCHEDULE ABE, dan bulan. Qty WH diinput warehouse; koreksinya dilakukan Warehouse SVP.</Hint>
         </div>
         <MonthNav />
       </div>

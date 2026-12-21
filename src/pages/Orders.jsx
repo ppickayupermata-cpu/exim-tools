@@ -18,7 +18,7 @@ const FILTERS = [
   { id: 'late', label: 'Telat' },
 ]
 
-const NEW_MS = 24 * 60 * 60 * 1000 // label "Baru" hilang sendiri setelah 24 jam
+const NEW_MS = 24 * 60 * 60 * 1000
 const DISMISS_KEY = 'app.newpo.dismissed'
 const readDismissed = () => {
   try {
@@ -27,7 +27,6 @@ const readDismissed = () => {
     return new Set()
   }
 }
-// urutan terlama -> terbaru (yang terbaru di paling bawah)
 const byNewest = (a, b) => (Date.parse(a.created_at) || 0) - (Date.parse(b.created_at) || 0) || a.id - b.id
 
 export default function Orders() {
@@ -57,12 +56,10 @@ export default function Orders() {
   const totalWh = orders.reduce((s, o) => s + Math.min(o.wh_qty, o.qty), 0)
   const totalSisa = orders.reduce((s, o) => s + Math.max(0, o.qty - o.wh_qty), 0)
   const totalBroken = orders.reduce((s, o) => s + (o.broken_qty || 0), 0)
-  // titip sesi login agar tab baru (Data Rinci) langsung terbuka tanpa login ulang
   const handoff = () => {
     try {
       localStorage.setItem('kaca_handoff', JSON.stringify({ user, at: Date.now() }))
     } catch {
-      /* penyimpanan tidak tersedia */
     }
   }
   const nowMs = Date.now()
@@ -76,7 +73,6 @@ export default function Orders() {
       try {
         localStorage.setItem(DISMISS_KEY, JSON.stringify([...next].slice(-500)))
       } catch {
-        /* penyimpanan tidak tersedia */
       }
       return next
     })
@@ -87,7 +83,7 @@ export default function Orders() {
       <div className="page-head">
         <div>
           <h1>Data PO</h1>
-          <p className="muted">{global ? 'Hasil pencarian di semua bulan' : monthLabel(month)} · terbaru di paling bawah</p>
+          <p className="muted">{global ? 'Hasil pencarian di semua bulan' : monthLabel(month)}</p>
         </div>
         <div className="head-actions">
           {orders.length > 0 && (

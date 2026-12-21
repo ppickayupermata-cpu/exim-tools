@@ -2,18 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCheck, PackageSearch, Pencil, Plus, Wand2 } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
 import DownloadMonthButton from '../components/DownloadMonthButton.jsx'
-import { Empty, Hint, Modal, MonthNav, NoAccess, SkeletonRows, StatusCell } from '../components/ui.jsx'
+import { Empty, Modal, MonthNav, NoAccess, SkeletonRows, StatusCell } from '../components/ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
 import { useStagger } from '../lib/motion.js'
 import { Flash } from '../components/Motion.jsx'
 import { fmtDate, monthLabel, num, scheduleNote, statusOf } from '../lib/format.js'
 
-// batas qty WH = QTY PO dikurangi revisi yang belum kembali ke WH (masih di WH/Vendor/RR)
 const capOf = (o) => o.qty - Math.max(0, (o.broken_qty || 0) - (o.broken_done || 0))
 
 function WhRow({ order, index, showMonth, onSaved, onOver, canAdd, canEdit }) {
   const { setWh } = useApp()
-  const [draft, setDraft] = useState(null) // null = tidak sedang diedit
+  const [draft, setDraft] = useState(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const ref = useRef(null)
@@ -25,7 +24,6 @@ function WhRow({ order, index, showMonth, onSaved, onOver, canAdd, canEdit }) {
   const shown = draft ?? ''
   const typed = draft !== null && draft !== ''
 
-  // WH berubah (Full, Sesuaikan, atau input orang lain): tampilkan angka tersimpan, buang ketikan lama
   useEffect(() => {
     setDraft(null)
     setErr('')
@@ -43,7 +41,6 @@ function WhRow({ order, index, showMonth, onSaved, onOver, canAdd, canEdit }) {
     else setErr(r.error)
   }
 
-  // mode 'add': tambahkan ke WH yang sudah ada | 'set': koreksi total WH menjadi angka yang diketik
   function submit(mode) {
     if (!typed) return
     const raw = draft.trim()
@@ -123,7 +120,7 @@ function WhRow({ order, index, showMonth, onSaved, onOver, canAdd, canEdit }) {
 export default function InputWH() {
   const { orders: all, months, month, loading, role, toast, setWh } = useApp()
   const [q, setQ] = useState('')
-  const [open, setOpen] = useState(true) // true = hanya yang belum close
+  const [open, setOpen] = useState(true)
   const [allMonths, setAllMonths] = useState(false)
   const [over, setOver] = useState(null)
   const [busyFix, setBusyFix] = useState(false)
@@ -176,11 +173,6 @@ export default function InputWH() {
       <div className="page-head">
         <div>
           <h1>Input WH</h1>
-          <Hint>
-            {role.wh
-              ? `Ketik qty lalu pilih: Tambah = ditambahkan ke total WH (mis. 100 + 50 = 150, juga lewat Enter). ${role.whEdit ? 'Edit = total WH diganti menjadi angka yang diketik, untuk membetulkan salah input. ' : ''}Full = samakan dengan batas tertinggi (QTY dikurangi revisi yang belum kembali). Revisi (kaca pecah) diinput di menu Return Revisi.`
-              : 'Ketik qty lalu klik Edit untuk mengganti total WH menjadi angka yang diketik (membetulkan salah input). Penambahan qty dilakukan oleh Warehouse.'}
-          </Hint>
         </div>
         {!global && (
           <div className="head-actions">
@@ -259,7 +251,6 @@ export default function InputWH() {
                 <b className="tnum">{num(over.attempted)}</b> (lebih <b className="tnum">{num(over.attempted - (over.cap ?? over.order.qty))}</b>).
               </span>
             </p>
-            <Hint>Pilih Sesuaikan untuk memakai batas tertinggi, atau Ubah input untuk mengisi ulang.</Hint>
           </div>
           <div className="modal-actions">
             <button className="btn ghost" onClick={editAgain} disabled={busyFix}>

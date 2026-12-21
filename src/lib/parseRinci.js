@@ -1,7 +1,5 @@
 import * as XLSX from 'xlsx'
 
-// File Data Rinci tidak punya baris judul; urutan kolom tetap (A..J):
-// A NO. PO BUYER | B Kode material | C Deskripsi | D Keterangan buyer | E Qty | F Satuan | G NO. SO SAP | H Tebal | I Lebar | J Tinggi
 export const RINCI_COLUMNS = [
   { key: 'po', label: 'No. PO Buyer' },
   { key: 'so', label: 'No. SO SAP' },
@@ -16,7 +14,6 @@ export const RINCI_COLUMNS = [
 ]
 
 const txt = (v) => (v === null || v === undefined ? '' : String(v).trim())
-// nomor PO / SO: angka bulat (boleh tertulis sebagai teks atau angka)
 function idStr(v) {
   if (v === null || v === undefined) return ''
   if (typeof v === 'number') return Number.isFinite(v) ? String(Math.round(v)) : ''
@@ -29,7 +26,20 @@ const numOrNull = (v) => {
   return Number.isFinite(n) ? n : null
 }
 
-// aoa = array baris (array sel). Mengembalikan { rows, skippedTotal, blank, headerRows, invalid }
+const isPiece = (unit) => /^(pc|pcs)\.?$/i.test(unit)
+const qtyOrNull = (v, unit) => {
+  if (!isPiece(unit)) return numOrNull(v)
+  if (typeof v === 'string') {
+    const s = v.replace(/\s/g, '')
+    if (/^\d{1,3}(\.\d{3})+(,0+)?$/.test(s)) return Number(s.split(',')[0].replace(/\./g, ''))
+    if (/^\d{1,3}(,\d{3})+(\.0+)?$/.test(s)) return Number(s.split('.')[0].replace(/,/g, ''))
+  }
+  const n = numOrNull(v)
+  if (n === null || Number.isInteger(n)) return n
+  const k = n * 1000
+  return Math.abs(k - Math.round(k)) < 1e-6 ? Math.round(k) : n
+}
+
 export function parseRinciRows(aoa) {
   const rows = []
   const invalid = []
@@ -43,7 +53,7 @@ export function parseRinciRows(aoa) {
     }
     const first = txt(r[0])
     if (/total/i.test(first)) {
-      skippedTotal++ // baris subtotal bawaan Excel
+      skippedTotal++
       return
     }
     const po = idStr(r[0])
@@ -64,7 +74,7 @@ export function parseRinciRows(aoa) {
       kode: txt(r[1]),
       desk: txt(r[2]),
       ket: txt(r[3]),
-      qty: numOrNull(r[4]),
+      qty: qtyOrNull(r[4], txt(r[5])),
       unit: txt(r[5]),
       tebal: txt(r[7]),
       lebar: txt(r[8]),

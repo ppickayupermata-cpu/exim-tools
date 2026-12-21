@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Search, SearchX } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
 import BrokenCell from '../components/BrokenCell.jsx'
-import { Empty, Hint, MonthNav, NoAccess, SkeletonRows } from '../components/ui.jsx'
+import { Empty, MonthNav, NoAccess, SkeletonRows } from '../components/ui.jsx'
 import { useDebounced } from '../lib/hooks.js'
 import { useStagger } from '../lib/motion.js'
 import { monthLabel, num } from '../lib/format.js'
@@ -16,7 +16,6 @@ const FILTERS = [
   { id: 'rr', label: 'Di RR' },
 ]
 
-// Tabel khusus Warehouse untuk Return Revisi: WH -> Vendor -> RR -> kembali ke QTY WH.
 export default function RevisiWH() {
   const { orders: all, months, month, loading, role } = useApp()
   const [q, setQ] = useState('')
@@ -46,7 +45,6 @@ export default function RevisiWH() {
       <div className="page-head">
         <div>
           <h1>Return Revisi</h1>
-          <Hint>Alur kaca revisi: WH → Vendor → RR → kembali ke QTY WH. Input qty revisi di kolom WH (qty WH berkurang). Klik pensil untuk mengubah data, klik centang ganda untuk memindahkan qty ke tahap berikut. Tidak bisa dikembalikan ke tahap sebelumnya.</Hint>
           <p className="muted">{monthLabel(month)}</p>
         </div>
         <div className="head-actions">

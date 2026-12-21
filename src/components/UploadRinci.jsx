@@ -1,12 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileSpreadsheet } from 'lucide-react'
 import { useApp } from './AppContext.jsx'
-import { Hint } from './ui.jsx'
 import { RINCI_COLUMNS, parseRinciWorkbook } from '../lib/parseRinci.js'
 import { num } from '../lib/format.js'
 
-// Upload Data Rinci (PPIC/Exim): baris dikelompokkan otomatis per NO. PO BUYER + NO. SO SAP,
-// lalu muncul di Data PO (klik nomor PO untuk membuka data rinci di tab baru).
 export default function UploadRinci() {
   const { orders, importRinci, refresh, toast } = useApp()
   const fileRef = useRef(null)
@@ -16,12 +13,17 @@ export default function UploadRinci() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState(null)
+  const [pick, setPick] = useState(false)
+  const [picked, setPicked] = useState(() => new Set())
+  const [q, setQ] = useState('')
 
   async function handleFile(file) {
     if (!file) return
     setError('')
     setDone(null)
     setParsed(null)
+    setPicked(new Set())
+    setQ('')
     setBusy(true)
     try {
       const res = parseRinciWorkbook(await file.arrayBuffer())
@@ -51,16 +53,36 @@ export default function UploadRinci() {
     return { list, matched: list.filter((g) => have.has(`${g.po}|${g.so}`)).length, unmatched: list.filter((g) => !have.has(`${g.po}|${g.so}`)) }
   }, [parsed, orders])
 
+  const all = useMemo(() => {
+    const seen = new Map()
+    return (parsed?.rows || []).map((r) => {
+      const k = [r.po, r.so, r.kode, r.tebal, r.lebar, r.tinggi].join('|')
+      const nth = seen.get(k) || 0
+      seen.set(k, nth + 1)
+      return { ...r, nth }
+    })
+  }, [parsed])
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+  const found = pick ? all.filter((r) => words.every((w) => `${r.po} ${r.so} ${r.kode} ${r.desk}`.toLowerCase().includes(w))) : all
+  const shown = found.slice(0, pick ? 200 : 8)
+  const chosen = pick ? all.filter((r) => picked.has(r.row)) : all
+  const toggle = (rows, on) =>
+    setPicked((prev) => {
+      const next = new Set(prev)
+      rows.forEach((r) => (on ? next.add(r.row) : next.delete(r.row)))
+      return next
+    })
+
   async function save() {
     setSaving(true)
-    const r = await importRinci(parsed.rows.map(({ row, ...x }) => x))
+    const r = await importRinci(chosen.map(({ row, ...x }) => x), pick)
     setSaving(false)
     if (r.error) return setError(r.error)
-    setDone(r)
+    setDone({ ...r, pick })
     setParsed(null)
     setFileName('')
     refresh()
-    toast(`Data rinci tersimpan: ${num(r.rows)} baris untuk ${num(r.groups)} PO`)
+    toast(`Data rinci tersimpan: ${num(r.rows)} baris`)
   }
 
   return (
@@ -72,19 +94,23 @@ export default function UploadRinci() {
         </button>
         <input ref={fileRef} type="file" accept=".xlsx,.xls,.XLSX" hidden onChange={(e) => handleFile(e.target.files?.[0])} />
       </div>
-      <Hint>
-        Urutan kolom file: A No. PO Buyer · B Kode · C Deskripsi · D Keterangan · E Qty · F Satuan · G No. SO SAP · H Tebal · I Lebar · J Tinggi. Baris dikelompokkan otomatis ke PO yang punya NO. PO BUYER dan NO. SO SAP sama. Upload ulang PO yang sama menggantikan data rincinya.
-      </Hint>
 
       {error && (
         <p className="field-error" role="alert">
           <AlertTriangle size={16} aria-hidden="true" /> {error}
         </p>
       )}
-      {done && (
+      {done && !done.pick && (
         <p className="rinci-ok" role="status">
           <CheckCircle2 size={16} aria-hidden="true" /> {num(done.rows)} baris tersimpan untuk {num(done.groups)} PO ({num(done.matched)} sudah terhubung ke Data PO
           {done.unmatchedCount > 0 ? `, ${num(done.unmatchedCount)} belum ada di Data PO dan akan terhubung otomatis saat PO-nya diupload` : ''}).
+        </p>
+      )}
+
+      {done?.pick && (
+        <p className={done.missingCount ? 'rinci-warn' : 'rinci-ok'} role="status">
+          <CheckCircle2 size={16} aria-hidden="true" /> {num(done.rows)} baris diperbarui
+          {done.missingCount > 0 ? `, ${num(done.missingCount)} tidak ditemukan di database: ${done.missing.join('; ')}` : ''}.
         </p>
       )}
 
@@ -110,10 +136,27 @@ export default function UploadRinci() {
               {parsed.invalid.length > 5 ? '; …' : ''}
             </p>
           )}
-          <div className="table-wrap" style={{ maxHeight: 260 }}>
+          <div className="chips" role="group" aria-label="Cara menyimpan">
+            <button type="button" className={`chip ${pick ? '' : 'on'}`} onClick={() => setPick(false)}>Ganti semua per PO + SO</button>
+            <button type="button" className={`chip ${pick ? 'on' : ''}`} onClick={() => setPick(true)}>Pilih baris</button>
+          </div>
+          {pick && (
+            <>
+              <div className="field">
+                <label htmlFor="pick-q">Cari PO, SO, atau kode material</label>
+                <input id="pick-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
+              </div>
+              <div className="chips">
+                <button type="button" className="chip" onClick={() => toggle(found, true)}>Pilih semua hasil ({num(found.length)})</button>
+                <button type="button" className="chip" onClick={() => setPicked(new Set())}>Kosongkan</button>
+              </div>
+            </>
+          )}
+          <div className="table-wrap" style={{ maxHeight: 360 }}>
             <table>
               <thead>
                 <tr>
+                  {pick && <th>Pilih</th>}
                   {RINCI_COLUMNS.map((c) => (
                     <th key={c.key} className={c.num ? 'r' : ''}>
                       {c.label}
@@ -122,8 +165,13 @@ export default function UploadRinci() {
                 </tr>
               </thead>
               <tbody>
-                {parsed.rows.slice(0, 8).map((r) => (
+                {shown.map((r) => (
                   <tr key={r.row}>
+                    {pick && (
+                      <td>
+                        <input type="checkbox" checked={picked.has(r.row)} onChange={(e) => toggle([r], e.target.checked)} aria-label={`Pilih ${r.po} ${r.so} ${r.kode}`} />
+                      </td>
+                    )}
                     {RINCI_COLUMNS.map((c) => (
                       <td key={c.key} className={c.num ? 'r tnum' : ''}>
                         {r[c.key] === null || r[c.key] === '' ? <span className="muted">-</span> : String(r[c.key])}
@@ -134,13 +182,13 @@ export default function UploadRinci() {
               </tbody>
             </table>
           </div>
-          {parsed.rows.length > 8 && <p className="muted">Menampilkan 8 dari {num(parsed.rows.length)} baris.</p>}
+          {found.length > shown.length && <p className="muted">Menampilkan {num(shown.length)} dari {num(found.length)} baris.</p>}
           <div className="save-actions">
             <button className="btn ghost" onClick={() => setParsed(null)} disabled={saving}>
               Batal
             </button>
-            <button className="btn primary" onClick={save} disabled={saving}>
-              {saving ? 'Menyimpan…' : `Simpan ${num(parsed.rows.length)} baris Data Rinci`}
+            <button className="btn primary" onClick={save} disabled={saving || !chosen.length}>
+              {saving ? 'Menyimpan…' : `Simpan ${num(chosen.length)} baris Data Rinci`}
             </button>
           </div>
         </div>

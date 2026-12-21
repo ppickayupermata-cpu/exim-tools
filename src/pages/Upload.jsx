@@ -4,7 +4,7 @@ import { AlertTriangle, CalendarPlus, CheckCircle2, Download, FileSpreadsheet, U
 import { useApp } from '../components/AppContext.jsx'
 import DownloadMenu from '../components/DownloadMenu.jsx'
 import UploadRinci from '../components/UploadRinci.jsx'
-import { Hint, NoAccess, Skeleton, useConfirm } from '../components/ui.jsx'
+import { NoAccess, Skeleton, useConfirm } from '../components/ui.jsx'
 import { flattenGroups, parseWorkbook } from '../lib/parseExcel.js'
 import { compareWithDb } from '../lib/diffRows.js'
 import { exportOrdersXlsx } from '../lib/exportExcel.js'
@@ -17,7 +17,6 @@ function monthOptions(groups) {
   return [...set].sort()
 }
 
-// tampilan nilai di kolom Detail: angka dengan pemisah ribuan, bulan & tanggal dalam bahasa Indonesia
 const fmt = (f) => (v) => (v === '-' || v == null ? '-' : f.f === 'qty' ? num(v) : f.f === 'month' ? monthLabel(v) : f.f === 'sched' ? fmtDate(v) : String(v))
 
 export default function Upload() {
@@ -35,7 +34,7 @@ export default function Upload() {
   const [warnings, setWarnings] = useState([])
   const [error, setError] = useState('')
   const [drag, setDrag] = useState(false)
-  const [pick, setPick] = useState({}) // pilihan manual per baris perubahan; default: baru & berubah dicentang, hilang tidak
+  const [pick, setPick] = useState({})
   const [view, setView] = useState('all')
 
   async function handleFile(file) {
@@ -71,7 +70,6 @@ export default function Upload() {
   const noSched = rows.filter((r) => !r.sched).length
   const totalQty = rows.reduce((s, r) => s + r.qty, 0)
 
-  // bandingkan dengan data yang sudah tersimpan (PO + SO sama): baru, berubah, sama, dan hilang dari Excel
   const cmp = useMemo(() => compareWithDb(rows, orders), [rows, orders])
   const knownMonths = useMemo(() => new Set(months.map((m) => m.month)), [months])
   const newMonths = useMemo(() => {
@@ -147,7 +145,6 @@ export default function Upload() {
       <div className="page-head">
         <div>
           <h1>Upload Excel</h1>
-          <Hint>Ambil NO. PO BUYER, BUYER, NO. SO SAP, dan QTY dari semua sheet. Upload Data Rinci ada di bagian bawah halaman.</Hint>
         </div>
         <DownloadMenu />
       </div>
@@ -172,7 +169,7 @@ export default function Upload() {
         </p>
         <input ref={fileRef} type="file" accept=".xlsx,.xlsm,.xls" hidden onChange={(e) => {
             handleFile(e.target.files?.[0])
-            e.target.value = '' // agar file yang sama bisa dipilih lagi
+            e.target.value = ''
           }} />
         <button className="btn primary" onClick={() => fileRef.current?.click()} disabled={parsing || saving}>
           <FileSpreadsheet size={17} aria-hidden="true" /> Pilih file
@@ -196,7 +193,6 @@ export default function Upload() {
         <section className="card table-card rise">
           <div className="card-pad">
             <h2>Periksa pembagian bulan</h2>
-            <Hint>Bulan ditentukan dari tanggal SCHEDULE ABE (kolom jadwal paling kanan yang terisi). PO tanpa jadwal tetap ikut dan masuk bulan dari judul bagian atau periode sheet. Ubah bulan atau hilangkan centang jika kurang tepat.</Hint>
           </div>
           <div className="table-wrap">
             <table>
@@ -241,9 +237,7 @@ export default function Upload() {
               <p className="ok-line">
                 <CheckCircle2 size={18} aria-hidden="true" /> Semua {num(checks.length)} bagian cocok dengan total di Excel dan tidak ada baris yang terlewat.
               </p>
-            ) : (
-              <Hint>Periksa selisih dan baris yang terlewat di bawah ini sebelum menyimpan.</Hint>
-            )}
+            ) : null}
           </div>
           <div className="table-wrap">
             <table>
@@ -283,7 +277,6 @@ export default function Upload() {
             <>
               <div className="card-pad">
                 <h2>Baris yang tidak bisa dibaca ({num(issues.length)})</h2>
-                <Hint>Baris ini tidak ikut disimpan. Perbaiki di Excel lalu unggah ulang bila memang data PO.</Hint>
               </div>
               <div className="table-wrap">
                 <table>
@@ -313,7 +306,6 @@ export default function Upload() {
             <>
               <div className="card-pad">
                 <h2>Jadwal yang tidak terbaca ({num(warnings.length)})</h2>
-                <Hint>PO tetap disimpan, tetapi tanpa SCHEDULE ABE. PPIC bisa mengisinya di menu Edit Data.</Hint>
               </div>
               <div className="table-wrap">
                 <table>
@@ -343,7 +335,6 @@ export default function Upload() {
             <>
               <div className="card-pad">
                 <h2>PO kembar yang hanya dipakai sekali ({num(dupList.length)})</h2>
-                <Hint>PO + SO yang sama muncul lagi di sheet lain (umumnya sisa bulan lalu). Yang dipakai adalah kemunculan dengan jadwal paling baru.</Hint>
               </div>
               <div className="table-wrap dup-scroll">
                 <table>
@@ -386,7 +377,6 @@ export default function Upload() {
               </p>
             ) : (
               <>
-                <Hint>Centang perubahan yang mau diterapkan. PO yang hilang dari Excel tidak dicentang secara bawaan.</Hint>
                 <div className="chips" role="group" aria-label="Filter perubahan">
                   {[
                     ['all', `Semua (${items.length})`],
@@ -462,7 +452,6 @@ export default function Upload() {
               <p className="muted">SCHEDULE ABE terbaca di {num(rows.length - noSched)} PO{noSched > 0 ? `, ${num(noSched)} PO tanpa jadwal (tetap ikut)` : ''}.</p>
               {duplicates > 0 && <p className="muted">{num(duplicates)} baris kembar (PO + SO sama) hanya dipakai sekali (jadwal paling baru).</p>}
               {skipped.length > 0 && <p className="muted">Sheet dilewati karena tidak ada kolom yang dicari: {skipped.join(', ')}.</p>}
-              <Hint>Hanya perubahan yang dicentang yang diterapkan. Qty WH yang sudah diinput tetap aman.</Hint>
             </div>
             <div className="save-actions">
               <button className="btn ghost" onClick={() => exportOrdersXlsx(rows, `filtered-${fileName.replace(/\.[^.]+$/, '')}.xlsx`)} disabled={!rows.length}>

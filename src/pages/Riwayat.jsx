@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useApp } from '../components/AppContext.jsx'
-import { Empty, Hint, SkeletonRows, useConfirm } from '../components/ui.jsx'
+import { Empty, SkeletonRows, useConfirm } from '../components/ui.jsx'
 
 const TYPES = { upload: 'Upload', wh: 'Input WH', edit: 'Edit Data', hapus: 'Hapus', broken: 'Revisi' }
 
@@ -33,7 +33,6 @@ export default function Riwayat() {
       <div className="page-head">
         <div>
           <h1>Riwayat</h1>
-          <Hint>Catatan upload, input WH, pengubahan, dan penghapusan data.</Hint>
         </div>
       </div>
 

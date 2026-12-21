@@ -25,7 +25,6 @@ const COLS = [
   { key: 'whq', label: 'Input WH', num: true },
   { key: 'wh', label: 'WH', num: true },
 ]
-// bawaan: No. PO & No. SO disembunyikan karena sudah tampil di judul halaman (bisa ditampilkan lagi lewat tombol di atas tabel)
 const readHidden = () => {
   try {
     const raw = localStorage.getItem(HIDE_KEY)
@@ -35,12 +34,24 @@ const readHidden = () => {
   }
 }
 
-// Sel pencatatan qty WH per baris rinci: Tambah (Warehouse dan SVP), Edit (hanya Warehouse SVP). Tidak ada Full.
 function WhCell({ row, canAdd, canEdit, onAct }) {
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => setDraft(''), [row.wh_qty])
   const typed = draft !== ''
+  const sisa = row.qty === null ? null : Math.max(0, row.qty - row.wh_qty)
+  const full = sisa === 0
+  const max = row.qty === null ? null : Math.ceil(canEdit ? row.qty : sisa)
+  const addNow = () => go('add', sisa === null ? Number(draft) : Math.ceil(Math.min(Number(draft), sisa)))
+  const change = (e) => {
+    const v = e.target.value.replace(/[^\d]/g, '')
+    setDraft(max !== null && v !== '' && Number(v) > max ? String(max) : v)
+  }
+  const enter = () => {
+    if (!typed || busy) return
+    if (!canAdd) go('set', Number(draft))
+    else if (!full && Number(draft) > 0) addNow()
+  }
   async function go(mode, qty) {
     setBusy(true)
     const ok = await onAct(row, mode, qty)
@@ -58,14 +69,15 @@ function WhCell({ row, canAdd, canEdit, onAct }) {
         <div className="rw-ctl">
           <input
             value={draft}
-            onChange={(e) => setDraft(e.target.value.replace(/[^\d]/g, ''))}
-            onKeyDown={(e) => e.key === 'Enter' && typed && go(canAdd ? 'add' : 'set', Number(draft))}
+            onChange={change}
+            onKeyDown={(e) => e.key === 'Enter' && enter()}
             inputMode="numeric"
-            placeholder="Qty"
+            placeholder={full ? 'Penuh' : 'Qty'}
+            disabled={full && !canEdit}
             aria-label="Qty WH untuk baris ini"
           />
           {canAdd && (
-            <button type="button" className="btn primary" disabled={busy || !typed || Number(draft) <= 0} onClick={() => go('add', Number(draft))} title="Tambahkan ke qty WH" aria-label="Tambah qty WH baris ini">
+            <button type="button" className="btn primary" disabled={busy || full || !typed || Number(draft) <= 0} onClick={addNow} title="Tambahkan ke qty WH" aria-label="Tambah qty WH baris ini">
               <Plus size={15} aria-hidden="true" />
             </button>
           )}
@@ -80,12 +92,11 @@ function WhCell({ row, canAdd, canEdit, onAct }) {
   )
 }
 
-// Halaman Data Rinci satu PO (tab baru dari Data PO). Alamat memakai token terenkripsi, bukan nomor PO/SO apa adanya.
 export default function Rinci() {
   const [sp] = useSearchParams()
   const t = sp.get('t') || ''
   const { orders, getRinci, setRinciWh, loading, role, toast } = useApp()
-  const [data, setData] = useState(null) // { po, so, rows }
+  const [data, setData] = useState(null)
   const [err, setErr] = useState('')
   const [q, setQ] = useState('')
   const [hidden, setHidden] = useState(readHidden)
@@ -115,7 +126,6 @@ export default function Rinci() {
     try {
       localStorage.setItem(HIDE_KEY, JSON.stringify([...next]))
     } catch {
-      /* penyimpanan tidak tersedia */
     }
   }
   const hide = (key) => setHide(new Set(hidden).add(key))
@@ -132,16 +142,15 @@ export default function Rinci() {
       toast(r.error, 'err')
       return false
     }
-    toast(mode === 'add' ? `Qty WH +${num(qty)} tersimpan` : 'Qty WH dikoreksi')
+    toast(mode === 'add' ? `Qty WH +${num(r.row.wh_qty - row.wh_qty)} tersimpan` : 'Qty WH dikoreksi')
     return true
   }
 
   const rows = data?.rows
-  // rekonsiliasi: total WH di Input WH (level PO) dibanding total qty WH yang tercatat di data rinci
   const rinciWh = (rows || []).reduce((s, r) => s + (r.wh_qty || 0), 0)
   const rinciQty = (rows || []).reduce((s, r) => s + (r.qty || 0), 0)
   const poWh = order ? order.wh_qty : null
-  const gap = poWh === null ? null : poWh - rinciWh // > 0: belum tercatat di rinci, < 0: rinci melebihi total WH
+  const gap = poWh === null ? null : poWh - rinciWh
   const gapState = gap === null ? 'na' : poWh === 0 && rinciWh === 0 ? 'idle' : gap === 0 ? 'ok' : 'bad'
   const shown = useMemo(() => (rows || []).filter((r) => !dq || [r.kode, r.deskripsi, r.ket].some((v) => String(v).toLowerCase().includes(dq))), [rows, dq])
   const visible = COLS.filter((c) => !hidden.has(c.key))
@@ -178,7 +187,6 @@ export default function Rinci() {
               <p className="muted tnum">
                 PO <b>{data.po}</b> · SO <b>{data.so}</b>
               </p>
-              {role.wh && <p className="muted rw-hint">Input WH: {role.whEdit ? 'Tambah atau Edit' : 'hanya bisa Tambah'}. Qty WH boleh melebihi qty rinci.</p>}
             </>
           ) : (
             <Skeleton w={200} h={14} />
@@ -206,13 +214,6 @@ export default function Rinci() {
                 </>
               )}
             </span>
-            <p className="gap-text">
-              {gapState === 'na' && 'PO ini belum ada di Data PO, jadi total WH tidak bisa dibandingkan.'}
-              {gapState === 'idle' && 'Total WH di Input WH dan data rinci sama-sama masih 0.'}
-              {gapState === 'ok' && `Total WH ${num(poWh)} sama dengan qty yang tercatat di data rinci.`}
-              {gapState === 'bad' && gap > 0 && `Total WH (Input WH) ${num(poWh)}, tetapi baru ${num(rinciWh)} yang tercatat di data rinci. ${num(gap)} belum dicatat per baris.`}
-              {gapState === 'bad' && gap < 0 && `Data rinci mencatat ${num(rinciWh)}, melebihi total WH (Input WH) ${num(poWh)} sebanyak ${num(-gap)}. Periksa input WH atau data rinci.`}
-            </p>
           </div>
           {poWh !== null && (
             <>
@@ -239,7 +240,6 @@ export default function Rinci() {
                   <Fill pct={Math.min(100, (rinciWh / poWh) * 100)} />
                 </div>
               )}
-              <p className="gap-help muted">Total WH berasal dari menu Input WH (level PO). Qty per baris dicatat Warehouse di kolom Input WH tabel di bawah. Selisih 0 berarti keduanya cocok.</p>
             </>
           )}
         </section>

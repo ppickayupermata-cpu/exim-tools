@@ -15,18 +15,16 @@ const readMonth = () => {
   }
 }
 
-// Data disimpan di database server, jadi PPIC, Warehouse, dan Read Only melihat data yang sama.
-// Data dimuat ulang tiap 15 detik dan setiap tab dibuka kembali.
 export function AppProvider({ user, token, onUnauthorized, children }) {
   const [data, setData] = useState({ orders: [], logs: [], archive: [] })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [month, setMonthState] = useState(readMonth() || currentMonth())
   const [toasts, setToasts] = useState([])
-  const seq = useRef(0) // hanya hasil request terbaru yang dipakai
+  const seq = useRef(0)
   const role = ROLES[user.role]
   const unauth = useRef(onUnauthorized)
-  unauth.current = onUnauthorized // supaya polling tidak diulang dari awal tiap App dirender
+  unauth.current = onUnauthorized
 
   const fail = useCallback((e) => (e.status === 401 ? unauth.current() : setError(e.message || 'Terjadi kesalahan.')), [])
 
@@ -62,7 +60,6 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3500)
   }, [])
 
-  // kirim aksi ke server. Mengembalikan { ok, data } atau { ok:false, error, status, data }
   const act = useCallback(
     async (action, payload = {}) => {
       try {
@@ -77,11 +74,10 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
   )
 
   const patchOrder = (order) => {
-    seq.current++ // abaikan data lama yang masih di perjalanan
+    seq.current++
     setData((d) => ({ ...d, orders: d.orders.map((o) => (o.id === order.id ? { ...o, ...order } : o)) }))
   }
 
-  // ---- aksi ----
   const setWh = async (id, mode, qty) => {
     const r = await act('setWh', { id, mode, qty })
     if (r.ok) {
@@ -110,8 +106,8 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
     }
     return { error: r.error }
   }
-  const noteBroken = async (id, stage, date, note) => {
-    const r = await act('noteBroken', { id, stage, date, note })
+  const noteBroken = async (id, stage, date, note, how = 'replace') => {
+    const r = await act('noteBroken', { id, stage, date, note, how })
     if (r.ok) {
       patchOrder(r.data.order)
       return { ok: true }
@@ -142,8 +138,8 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
     if (r.ok) return { ok: true, row: r.data.row }
     return { error: r.error, row: r.data?.row }
   }
-  const importRinci = async (rows) => {
-    const r = await act('importRinci', { rows })
+  const importRinci = async (rows, pick = false) => {
+    const r = await act('importRinci', { rows, pick })
     return r.ok ? { ok: true, ...r.data } : { error: r.error }
   }
   const importRows = async (rows, fileName) => {
@@ -190,12 +186,10 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
       x.qty += o.qty
       m.set(o.month, x)
     }
-    // bulan yang semua PO-nya sudah dihapus tetap muncul bila masih punya arsip Return Revisi
     for (const a of data.archive || []) if (!m.has(a.month)) m.set(a.month, { month: a.month, orders: 0, qty: 0 })
     return [...m.values()].sort((a, b) => a.month.localeCompare(b.month))
   }, [data.orders, data.archive])
 
-  // jika bulan terpilih belum punya data, pindah ke bulan terdekat yang ada datanya
   const effectiveMonth = useMemo(() => {
     if (!months.length || months.some((x) => x.month === month)) return month
     return (months.find((x) => x.month >= month) || months[months.length - 1]).month
@@ -206,7 +200,6 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
     try {
       localStorage.setItem(KEY, m)
     } catch {
-      /* penyimpanan tidak tersedia */
     }
   }, [])
 

@@ -105,6 +105,9 @@ export function ensureDb() {
         db`alter table broken_glass add column if not exists s_done integer not null default 0`,
         // data lama: revisi yang sudah "teratasi" = sudah kembali ke WH (qty WH sudah dipulihkan saat itu)
         db`update broken_glass set s_done = qty where resolved_at is not null and s_done = 0 and s_vendor = 0 and s_rr = 0`,
+        // keterangan Vendor/RR yang dulu terpisah digabung ke satu keterangan bersama
+        db`update broken_glass set note = concat_ws(E'\n', nullif(note, ''), case when v_note <> '' then 'Vendor: ' || v_note end, case when rr_note <> '' then 'RR: ' || rr_note end), v_note = '', rr_note = '' where v_note <> '' or rr_note <> ''`,
+        db`update revisi_arsip set note = concat_ws(E'\n', nullif(note, ''), case when v_note <> '' then 'Vendor: ' || v_note end, case when rr_note <> '' then 'RR: ' || rr_note end), v_note = '', rr_note = '' where v_note <> '' or rr_note <> ''`,
         db`create table if not exists logs (
           id text primary key,
           at timestamptz not null default now(),
@@ -187,10 +190,10 @@ export function brokenFields(b) {
     broken_note: b.note,
     broken_vendor: b.s_vendor,
     broken_vendor_date: b.v_date,
-    broken_vendor_note: b.v_note,
+    broken_vendor_note: b.note, // satu keterangan bersama untuk WH, Vendor, dan RR
     broken_rr: b.s_rr,
     broken_rr_date: b.rr_date,
-    broken_rr_note: b.rr_note,
+    broken_rr_note: b.note,
     broken_done: b.s_done,
     broken_resolved: b.resolved_at,
   }
