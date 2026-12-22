@@ -1,6 +1,5 @@
 import { BG_COLS, brokenFields, readRinciToken, ROLES, getSql, ensureDb, verifyToken, readBody, send, fail, clip, logQ } from './_lib.js'
 import { TEMPLATE_B64, TEMPLATE_NAME } from './_template.js'
-import { RINCI_TEMPLATE_B64, RINCI_TEMPLATE_NAME } from './_template_rinci.js'
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -92,7 +91,6 @@ export default async function handler(req, res) {
 
       case 'getTemplate': {
         if (!role.upload) return forbid()
-        if (b.kind === 'rinci') return send(res, 200, { ok: true, name: RINCI_TEMPLATE_NAME, b64: RINCI_TEMPLATE_B64 })
         return send(res, 200, { ok: true, name: TEMPLATE_NAME, b64: TEMPLATE_B64 })
       }
 

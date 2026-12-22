@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api } from '../lib/api.js'
 import { currentMonth, todayISO } from '../lib/format.js'
 import { ROLES } from '../config.js'
+import { downloadRinciTemplate } from '../lib/rinciTemplate.js'
 
 const Ctx = createContext(null)
 export const useApp = () => useContext(Ctx)
@@ -115,6 +116,7 @@ export function AppProvider({ user, token, onUnauthorized, children }) {
     return { error: r.error }
   }
   const downloadTemplate = async (kind) => {
+    if (kind === 'rinci') return downloadRinciTemplate()
     const r = await act('getTemplate', { kind })
     if (!r.ok) return { error: r.error }
     const bin = atob(r.data.b64)

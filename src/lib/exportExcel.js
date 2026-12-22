@@ -1,13 +1,11 @@
 import * as XLSX from 'xlsx'
 
-// Ubah satu order dari aplikasi menjadi baris untuk exportOrdersXlsx.
 export const orderToRow = (o) => ({
   po: o.po_buyer, buyer: o.buyer, so: o.so_sap, month: o.month, qty: o.qty, wh: o.wh_qty, sisa: Math.max(0, o.qty - o.wh_qty), sched: o.sched,
   pecah: o.broken_qty || 0, rWh: o.broken_wh || 0, rVendor: o.broken_vendor || 0, rRr: o.broken_rr || 0, rDone: o.broken_done || 0,
   pecahDate: o.broken_date || '', pecahNote: o.broken_note || '',
 })
 
-// Unduh daftar PO (hasil filter) sebagai file .xlsx. Kolom mengikuti tabel di aplikasi.
 export function exportOrdersXlsx(list, fileName) {
   const data = list.map((o, i) => ({
     NO: i + 1,
@@ -27,7 +25,6 @@ export function exportOrdersXlsx(list, fileName) {
   XLSX.writeFile(wb, fileName)
 }
 
-// Unduh data rinci satu PO (semua kolom seperti di halaman Data Rinci).
 export function exportRinciXlsx(rows, po, so) {
   const data = rows.map((r, i) => ({
     NO: i + 1,
@@ -39,8 +36,8 @@ export function exportRinciXlsx(rows, po, so) {
     QTY: r.qty,
     SATUAN: r.unit,
     TEBAL: r.tebal,
-    LEBAR: r.lebar,
-    TINGGI: r.tinggi,
+    TINGGI: r.lebar,
+    PANJANG: r.tinggi,
     'QTY WH': r.wh_qty ?? 0,
     SISA: r.qty === null ? '' : Math.max(0, r.qty - (r.wh_qty || 0)),
   }))

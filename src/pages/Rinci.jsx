@@ -20,8 +20,8 @@ const COLS = [
   { key: 'qty', label: 'Qty', num: true },
   { key: 'unit', label: 'Satuan' },
   { key: 'tebal', label: 'Tebal', num: true },
-  { key: 'lebar', label: 'Lebar', num: true },
-  { key: 'tinggi', label: 'Tinggi', num: true },
+  { key: 'lebar', label: 'Tinggi', num: true },
+  { key: 'tinggi', label: 'Panjang', num: true },
   { key: 'whq', label: 'Input WH', num: true },
   { key: 'wh', label: 'WH', num: true },
 ]

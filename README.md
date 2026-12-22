@@ -124,8 +124,7 @@ Komentar dari file kode dipindahkan ke sini.
 - eslint-disable-line react-hooks/exhaustive-deps
 
 ### src/lib/parseRinci.js
-- File Data Rinci tidak punya baris judul; urutan kolom tetap (A..J):
-- A NO. PO BUYER | B Kode material | C Deskripsi | D Keterangan buyer | E Qty | F Satuan | G NO. SO SAP | H Tebal | I Lebar | J Tinggi
+- File Data Rinci dibaca berdasarkan judul kolom, lihat bagian Template Data Rinci di bawah.
 - nomor PO / SO: angka bulat (boleh tertulis sebagai teks atau angka)
 - aoa = array baris (array sel). Mengembalikan { rows, skippedTotal, blank, headerRows, invalid }
 - baris subtotal bawaan Excel
@@ -148,3 +147,29 @@ Komentar dari file kode dipindahkan ke sini.
 
 ## Upload Data Rinci: pilih baris
 Mode "Pilih baris" hanya memperbarui baris yang dicentang, dicocokkan dari PO, SO, kode material, tebal, lebar, dan tinggi. Yang diperbarui: deskripsi, keterangan, qty, satuan. Qty WH dipertahankan, kecuali melebihi qty baru. Baris yang tidak ada di database dilewati dan dilaporkan.
+
+### src/lib/exportExcel.js
+- Ubah satu order dari aplikasi menjadi baris untuk exportOrdersXlsx.
+- Unduh daftar PO (hasil filter) sebagai file .xlsx. Kolom mengikuti tabel di aplikasi.
+- Unduh data rinci satu PO (semua kolom seperti di halaman Data Rinci).
+
+## Template Data Rinci
+Kolom dibaca dari judul di baris header tiap sheet (semua sheet dibaca). Kolom lain seperti Tanggal, In, Sisa, dan Revisi diabaikan.
+
+| Judul di Excel | Dipakai sebagai |
+| --- | --- |
+| Purchasing Document | No. PO Buyer |
+| Code | Kode Material |
+| Description (SAP) | Deskripsi |
+| Decription (SJ) | Keterangan Buyer |
+| Order Quantity / Qty PO | Qty |
+| UOM | Satuan |
+| Req. Tracking Number | No. SO SAP |
+| TEBAL | Tebal |
+| TINGGI | Tinggi (disimpan di kolom database `lebar`) |
+| PANJANG | Panjang (disimpan di kolom database `tinggi`) |
+
+Jika judul tidak ditemukan, file dibaca berdasarkan urutan kolom A sampai J.
+
+## Template Data Rinci
+Template diunduh dari menu Unduh di halaman Upload Excel. Filenya `public/TEMPLATE_DATA_RINCI.xlsx`, dibuat dari file master asli: header dua baris, warna, merge, dan lebar kolom dipertahankan, tanpa freeze, data dikosongkan. Sheet pertama berisi dua baris contoh (PO 4300000001) yang harus dihapus sebelum upload. Untuk mengubah template, ganti file tersebut.
