@@ -98,9 +98,6 @@ function WhRow({ order, index, showMonth, onSaved, onOver, canAdd, canEdit }) {
           {canEdit && <button type="button" className="btn ghost" disabled={busy || !typed} onClick={() => submit('set')} title="Betulkan total WH menjadi angka yang diketik" aria-label="Edit total qty WH">
             <Pencil size={16} aria-hidden="true" /> <span className="lbl">Edit</span>
           </button>}
-          {canAdd && <button type="button" className="btn ghost" disabled={busy || closed} onClick={() => run('full')} title="Samakan WH dengan QTY dan tutup PO">
-            <CheckCheck size={16} aria-hidden="true" /> Full
-          </button>}
         </div>
         {err && (
           <p className="cell-err" role="alert">
@@ -112,6 +109,11 @@ function WhRow({ order, index, showMonth, onSaved, onOver, canAdd, canEdit }) {
       <td className="r tnum hide-sm">{num(left)}</td>
       <td className="hide-sm">
         <StatusCell order={order} />
+      </td>
+      <td className="wh-act">
+        {canAdd && <button type="button" className="btn ghost" disabled={busy || closed} onClick={() => run('full')} title="Samakan WH dengan QTY dan tutup PO">
+          <CheckCheck size={16} aria-hidden="true" /> Full
+        </button>}
       </td>
     </tr>
   )
@@ -228,6 +230,7 @@ export default function InputWH() {
                   <th>SCHEDULE ABE</th>
                   <th className="r hide-sm">Sisa</th>
                   <th className="hide-sm">Status</th>
+                  <th className="wh-act">FULL</th>
                 </tr>
               </thead>
               <tbody ref={rowsRef}>

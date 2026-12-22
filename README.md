@@ -173,3 +173,103 @@ Jika judul tidak ditemukan, file dibaca berdasarkan urutan kolom A sampai J.
 
 ## Template Data Rinci
 Template diunduh dari menu Unduh di halaman Upload Excel. Filenya `public/TEMPLATE_DATA_RINCI.xlsx`, dibuat dari file master asli: header dua baris, warna, merge, dan lebar kolom dipertahankan, tanpa freeze, data dikosongkan. Sheet pertama berisi dua baris contoh (PO 4300000001) yang harus dihapus sebelum upload. Untuk mengubah template, ganti file tersebut.
+
+### src/App.jsx
+- tab baru (mis. Data Rinci): ambil sesi yang dititipkan tab asal (berlaku <= 20 detik, sekali pakai)
+
+### src/components/Layout.jsx
+- menu geser (overlay) di semua ukuran layar, tidak menggeser layout
+- perpindahan halaman: bagian utama muncul berurutan, tidak langsung "jatuh"
+- menu samping: item masuk berurutan saat dibuka
+- eslint-disable-next-line react-hooks/exhaustive-deps
+- kunci scroll halaman saat menu overlay terbuka
+
+### src/lib/parseExcel.js
+- Singkatan di nama sheet / penanda kolom (Indonesia + Inggris)
+- Cari semua nama bulan dalam teks, urut sesuai kemunculan. Contoh "JANUARI - FEBRUARI 2026" -> [1, 2]
+- Periode sheet: dari teks "PERIODE : ..." di atas header, fallback ke nama sheet
+- Nomor PO/SO: angka, atau teks yang memuat angka (mis. "4300009668 " atau "4300009668/A")
+- QTY: angka, atau teks angka ("1632", "1.632"); selain itu null
+- Tanggal -> 'YYYY-MM-DD'. Mendukung angka serial Excel, "6/11/2026", "2026-11-06", dan "5 okt" / "3 Agusts" (tahun dari periode sheet).
+- Kolom yang TIDAK boleh dipakai untuk membaca jadwal/bulan: PO KACA KE ABE, PERMINTAAN KP, dan LEAD TIME.
+- Satu-satunya sumber tanggal adalah kolom SCHEDULE ABE.
+- "SCHEDULE ABE", "SCHEDULE ABE 12 OKT", dst (jadwal awal lalu jadwal ulang)
+- Penanda bulan kecil di kolom setelah header (mis. "DEC", "FEB") pada baris data
+- setelah kolom SO/BUYER, agar kode buyer tidak dikira bulan
+- PO KACA KE ABE / PERMINTAAN KP tidak ikut menentukan bulan
+- * Baca workbook -> { groups, sections, issues, skipped } groups   : { id, sheet, section, month, rows[] } untuk tabel pemeriksaan bulan sections : pencocokan total tiap bagian dengan angka total di Excel issues   : baris yang tidak bisa dibaca (tidak ada yang dibuang diam-diam) Aturan bulan per baris: 0. Utama: bulan dari tanggal SCHEDULE ABE (kolom jadwal paling kanan yang terisi). Kolom PO KACA KE ABE / PERMINTAAN KP tidak dipakai. Bila jadwal kosong, cadangan: 1. Setelah baris judul bulan (mis. "OKTOBER 2026") -> bulan itu (rentang "JANUARI - FEBRUARI" memakai penanda baris). 2. Blok pembuka sebelum judul/subtotal pertama (sisa bulan lalu, penanda "DEC") -> bulan penanda, tahun sebelumnya. 3. Selain itu -> bulan dari "PERIODE" sheet.
+- Inti pembacaan (terpisah dari pembaca file supaya bisa diuji): sheets = [{ name, rows: array of array }]
+- judul bulan aktif: { label, months, year, total, budget, consumed, parent, rec }
+- blok pembuka (sebelum judul atau subtotal pertama)
+- blok yang sedang dihitung totalnya
+- blok utama sheet yang tidak punya judul bulan
+- Judul bulan: teks bernama bulan di kolom NO atau PO, tanpa nomor SO (mis. "OKTOBER 2026")
+- Dua judul berurutan tanpa baris di antaranya (mis. "JUNI 2026 14.668" lalu "MEI 2026 5.752"):
+- judul kedua adalah sub-blok yang menghabiskan baris sebanyak totalnya, lalu kembali ke judul pertama.
+- baris "GRAND TOTAL" di bagian atas: bukan data PO
+- ada nomor PO/SO tetapi tidak bisa dibaca sebagai data: laporkan, jangan dibuang diam-diam
+- baris subtotal (hanya QTY): jadi total pembanding blok yang sedang dihitung
+- SCHEDULE ABE: kolom paling kanan yang terisi = jadwal terbaru (jadwal ulang menimpa jadwal lama)
+- Bulan ditentukan oleh tanggal SCHEDULE ABE (kolom jadwal paling kanan yang terisi).
+- Hanya bila jadwal kosong / tidak terbaca, dipakai bulan dari judul bagian atau periode sheet.
+- hitung untuk pencocokan total (blok aktif dan induknya)
+- Gabungkan grup terpilih jadi baris siap kirim. PO+SO kembar (mis. sisa bulan lalu yang muncul di setiap sheet)
+- hanya dipakai sekali; daftar kembar dikembalikan agar bisa ditampilkan.
+- PO kembar di beberapa sheet: pakai yang jadwalnya paling baru (jadwal ulang ada di sheet belakangan); seri -> yang pertama
+
+### vite.config.js
+- Saat `npm run dev`, semua /api/* dijalankan lokal dari folder api/ dengan ENV dari .env / .env.local
+
+## Lazy loading
+- Setiap halaman dimuat sebagai file terpisah saat dibuka (`src/lib/pages.js`). Daftar halaman ada di satu tempat, dipakai oleh `App.jsx` dan menu samping.
+- Library Excel (xlsx) hanya dimuat saat dibutuhkan: membuka halaman Upload, memilih file, atau mengunduh Excel.
+- Saat kursor atau jari menyentuh menu, halaman tujuan mulai dimuat lebih dulu. Setelah halaman pertama tampil, halaman lain dimuat satu per satu di waktu senggang. Ini dilewati jika Hemat Data aktif atau koneksi 3G ke bawah.
+- Library utama (react, gsap, ikon) dipisah menjadi file sendiri di `vite.config.js` agar tersimpan di cache browser dan tidak diunduh ulang setiap deploy.
+- Jika file lama tidak ditemukan setelah deploy baru, halaman dimuat ulang otomatis satu kali.
+
+### src/styles.css
+- Mengikuti design.md: Verdana, oranye #FF9900, biru tua #232F3E, aksen #00A8E1, radius 3px
+- ---------- Layout ----------
+- ---------- Komponen ----------
+- ---------- Skeleton ----------
+- ---------- Dashboard ----------
+- ---------- Tabel ----------
+- ---------- Input WH ----------
+- ---------- Upload ----------
+- ---------- Modal & Toast ----------
+- Animasi masuk: fade + naik 16px, bertahap 80ms
+- ---------- Responsif ----------
+- ---------- Tambahan: login, role, konfirmasi ----------
+- Tabel Input WH
+- Pencocokan upload
+- Transisi halaman ringan: hanya opacity + transform
+- Status + keterangan jadwal
+- Watermark dekoratif liquid glass
+- ---- perubahan saat upload ulang ----
+- ---- keterangan yang disembunyikan ----
+- ---------- Progres per bulan & urgensi jadwal ----------
+- ---------- Revisi & Close ----------
+- ---------- Menu unduh ----------
+- ---------- Info Kaca ----------
+- ---------- Return Revisi (WH | Vendor | RR) ----------
+- ---------- Alert/modal: tinggi dibatasi layar, isi bisa digulir (zoom 90% atau lebih kecil tetap aman) ----------
+- ---------- Monitoring Return Revisi (Dashboard) ----------
+- Penyelarasan Monitoring Return Revisi dengan kartu Dashboard lain (ukuran huruf, kotak, bayangan)
+- ---------- Sidebar overlay di semua ukuran layar (tidak menggeser layout) ----------
+- ---------- Dashboard: geser ke samping (Progres PO | Return Revisi), tanpa scrollbar ----------
+- tinggi area geser tetap (tidak melompat saat berpindah slide)
+- ---------- Label "Baru" pada Data PO ----------
+- ---------- Data Rinci ----------
+- ---------- Data Rinci: seluruh sel nomor PO bisa diklik ----------
+- ---------- Data Rinci: sembunyikan/tampilkan kolom + pencatatan qty WH ----------
+- ---------- Tampilan penuh: tanpa batas lebar & ruang kosong di kanan (zoom 90% atau lebih kecil) ----------
+- ---------- GSAP: animasi dikendalikan lewat JS, matikan versi CSS agar tidak dobel ----------
+- ---------- Data Rinci: selisih total WH vs data rinci ----------
+- ---------- Dashboard: filter status daftar PO ----------
+
+## Smooth scroll
+Scroll mouse dibuat halus dengan library Lenis (`src/lib/smoothScroll.js`, dipasang di `src/main.jsx`). Pengaturan: durasi 1,2 detik dengan easing eksponensial. Pengaturan ada di `smoothScroll.js`.
+- Scroll sentuh di HP tetap native.
+- Area yang punya scroll sendiri (tabel, popup, daftar di dalam modal) tetap scroll native.
+- Scroll halaman otomatis berhenti saat menu geser atau modal terbuka (saat `body` dikunci `overflow: hidden`).
+- Dimatikan otomatis jika pengguna mengaktifkan "kurangi gerakan" di sistem operasi.
