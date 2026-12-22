@@ -105,6 +105,13 @@ export default function Rinci() {
   const order = data ? orders.find((o) => o.po_buyer === data.po && o.so_sap === data.so) : null
 
   useEffect(() => {
+    const base = document.title
+    return () => {
+      document.title = base
+    }
+  }, [])
+
+  useEffect(() => {
     document.title = 'Data Rinci · Exim tools'
     let off = false
     setData(null)
