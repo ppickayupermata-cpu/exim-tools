@@ -273,3 +273,42 @@ Scroll mouse dibuat halus dengan library Lenis (`src/lib/smoothScroll.js`, dipas
 - Area yang punya scroll sendiri (tabel, popup, daftar di dalam modal) tetap scroll native.
 - Scroll halaman otomatis berhenti saat menu geser atau modal terbuka (saat `body` dikunci `overflow: hidden`).
 - Dimatikan otomatis jika pengguna mengaktifkan "kurangi gerakan" di sistem operasi.
+
+## Tema dan animasi GSAP
+- Tiga tema: Default (tampilan lama, tidak berubah), Terang (seluruh halaman terang termasuk menu samping), Gelap. Pilihan disimpan di browser (`kaca_theme`) dan diterapkan sebelum halaman tampil lewat `public/theme-init.js`, jadi tidak ada kedipan.
+- Warna di `src/styles.css` sekarang berupa variabel (`--bg-*`, `--fg-*`, `--line-*`). Nilai Default ada di blok `:root` paling atas, nilai Gelap di blok `:root[data-theme="dark"]`. Untuk mengubah warna satu tema, ubah variabelnya di blok itu.
+- Toggle ada di `src/components/ThemeToggle.jsx`: bulatan penanda geser dengan efek membal, ikon berputar saat dipilih. Pergantian tema memakai lingkaran yang melebar dari tombol (View Transitions API, radius dianimasikan GSAP). Browser tanpa fitur itu memakai transisi warna halus. Dimatikan jika "kurangi gerakan" aktif.
+- `src/lib/microFx.js`: efek GSAP untuk seluruh aplikasi lewat satu pendengar event: tombol, chip, dan ikon menyusut saat ditekan lalu membal, tombol terangkat saat disorot mouse, menu samping bergeser tipis, serta menu unduh dan pesan notifikasi muncul dengan fade dan geser.
+
+## Halaman Riwayat
+- Pencarian bebas satu kolom, kata dipisah spasi dan harus cocok semua. Yang bisa dicari: tanggal (`22/12/2026`, `22-12-2026`, `2026-12-22`, `22 des 2026`), nama bulan atau hari, jam (`14.30`), "hari ini" atau "kemarin", nama aksi, nama pengguna, nomor PO atau SO, kode material, dan isi keterangan. Kata yang cocok disorot kuning.
+- Filter tambahan: jenis aksi (dengan jumlah per jenis), rentang waktu, dan pengguna.
+- Tampilan dikelompokkan per hari. Keterangan teks mentah dari server diurai menjadi judul yang mudah dibaca, label PO / SO / kode, dan perubahan angka (contoh: 280 → 0 dari 280). Pengurai ada di fungsi `describe` pada `src/pages/Riwayat.jsx`; format baru yang tidak dikenali tetap tampil apa adanya.
+- Daftar dimuat 40 catatan per tahap dengan tombol "Tampilkan lagi".
+
+## Tema Terang
+Tema Terang kini berbeda dari Default: latar putih kebiruan, sudut lebih membulat, bayangan lembut, dan menu samping terang dengan ikon berwarna per menu (Dashboard biru, Data PO indigo, Input WH hijau, Revisi ungu, Upload cyan, Edit oranye, Hapus merah, Riwayat abu). Menu aktif memakai warna menunya sendiri. Aturan ada di bagian akhir `src/styles.css`.
+
+### src/pages/Riwayat.jsx
+- eslint-disable-next-line react-hooks/exhaustive-deps
+- eslint-disable-next-line react-hooks/exhaustive-deps
+
+## Animasi halaman Riwayat
+- Kartu ringkasan muncul berurutan dan angkanya berhitung naik.
+- Daftar muncul berurutan setiap filter, pencarian, atau waktu berubah. Catatan di bawah layar baru muncul (geser naik) saat digulir mendekat, dan catatan hasil "Tampilkan lagi" masuk berurutan.
+- Kotak pencarian: ikon membesar dan berputar saat fokus, tombol hapus teks muncul membal. Chip aksi menyusut saat ditekan lalu membal.
+- Mencentang catatan memberi denyut kecil. Menghapus riwayat menggeser catatan keluar lalu menciutkan barisnya sebelum dihapus dari server; jika gagal, catatan dikembalikan.
+- Semua animasi dilewati jika "kurangi gerakan" aktif.
+
+### src/pages/Dashboard.jsx
+- ---------- Urgensi jadwal (SCHEDULE ABE) ----------
+- merah: telat / hari jadwal | kuning: <= 3 hari | hijau: <= 7 hari | biru: > 7 hari | abu: tanpa jadwal | selesai: qty WH penuh
+- Filter status daftar PO di Dashboard (sama dengan tombol status di Data PO)
+- filter status daftar PO di kartu Progres
+- Geser ke samping (tanpa scrollbar): slide 0 = Progres PO, slide 1 = Return Revisi
+
+## Animasi Dashboard
+- Kartu ringkasan masuk berurutan, angkanya berhitung naik. Saat disorot mouse, kartu terangkat dan ikonnya berputar membal. Ikon jam pada kartu "PO telat" bergoyang berkala selama ada PO telat.
+- Kartu Progres, Input WH terbaru, dan Return Revisi masuk berurutan dengan geser naik. Daftar PO per buyer dan daftar Input WH terbaru ikut berurutan saat bulan atau filter status berganti. Angka pada chip filter berkedip saat nilainya berubah.
+- Perpindahan tab Progres PO dan Return Revisi digeser dengan GSAP (bukan scroll bawaan browser), lalu kartu pada slide tujuan muncul halus. Geseran terhenti jika pengguna menyentuh atau menggulir saat animasi berjalan.
+- Semua animasi dilewati jika "kurangi gerakan" aktif.

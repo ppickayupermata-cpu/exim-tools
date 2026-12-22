@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { gsap, reducedMotion, toastIn, useStagger } from '../lib/motion.js'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { ChevronDown, LogOut, Menu, X } from 'lucide-react'
 import { useApp } from './AppContext.jsx'
+import ThemeToggle from './ThemeToggle.jsx'
 import { GROUPS } from '../projects.js'
+import { prefetchIdle, prefetchPath } from '../lib/pages.js'
 
 function Brand() {
   return (
@@ -15,15 +17,13 @@ function Brand() {
 }
 
 export default function Layout({ onLogout }) {
-  const [drawer, setDrawer] = useState(false) // menu geser (overlay) di semua ukuran layar, tidak menggeser layout
+  const [drawer, setDrawer] = useState(false)
   const [openGroups, setOpenGroups] = useState({})
   const { pathname } = useLocation()
   const { toasts, user, role, error, clearError } = useApp()
 
   const toggleNav = () => setDrawer((v) => !v)
-  // perpindahan halaman: bagian utama muncul berurutan, tidak langsung "jatuh"
   const mainRef = useStagger(':scope > .page-wrap > *', [pathname], { limit: 8, y: 18, stagger: 0.07, duration: 0.55 })
-  // menu samping: item masuk berurutan saat dibuka
   useEffect(() => {
     if (!drawer || reducedMotion()) return undefined
     const items = document.querySelectorAll('.sidebar .nav-link, .sidebar .nav-group > button, .sidebar .user-box')
@@ -32,7 +32,10 @@ export default function Layout({ onLogout }) {
   }, [drawer])
 
   useEffect(() => setDrawer(false), [pathname])
-  // kunci scroll halaman saat menu overlay terbuka
+  useEffect(() => {
+    const paths = GROUPS.flatMap((g) => g.items.filter((i) => !i.need || role[i.need]).map((i) => i.path))
+    return prefetchIdle(paths)
+  }, [])
   useEffect(() => {
     document.body.style.overflow = drawer ? 'hidden' : ''
     return () => {
@@ -74,7 +77,7 @@ export default function Layout({ onLogout }) {
                 {open && (
                   <div className="group-items">
                     {g.items.map(({ path, label, icon: Icon }) => (
-                      <NavLink key={path} to={path ? `${g.base}/${path}` : g.base} end className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                      <NavLink key={path} to={path ? `${g.base}/${path}` : g.base} end onMouseEnter={() => prefetchPath(path)} onFocus={() => prefetchPath(path)} onTouchStart={() => prefetchPath(path)} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
                         <Icon size={18} aria-hidden="true" />
                         {label}
                       </NavLink>
@@ -111,6 +114,7 @@ export default function Layout({ onLogout }) {
               <b>Exim Tools</b>
             )}
           </span>
+          <ThemeToggle />
         </header>
         <main className="main" ref={mainRef}>
           {error && (
@@ -122,7 +126,9 @@ export default function Layout({ onLogout }) {
             </div>
           )}
           <div key={pathname} className="page-wrap">
-            <Outlet />
+            <Suspense fallback={<div className="page-wrap" role="status" aria-busy="true"><p className="muted">Memuat halaman…</p></div>}>
+              <Outlet />
+            </Suspense>
           </div>
         </main>
       </div>

@@ -1,16 +1,34 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlarmClock, Boxes, CheckCircle2, ClipboardCheck, PackageCheck, Sigma, Upload as UploadIcon } from 'lucide-react'
 import { useApp } from '../components/AppContext.jsx'
 import InfoKacaPanel from '../components/InfoKacaPanel.jsx'
-import { CountUp, Fill } from '../components/Motion.jsx'
-import { useStagger } from '../lib/motion.js'
+import { CountUp, Fill, Flash } from '../components/Motion.jsx'
+import { gsap, reducedMotion, useStagger } from '../lib/motion.js'
 import { Empty, MonthNav, ProgressBar, Skeleton } from '../components/ui.jsx'
 import { dayDiff, fmtDate, isLate, monthLabel, num, pct, statusOf, timeAgo, todayISO } from '../lib/format.js'
 
-function Stat({ icon: Icon, label, value, note, i }) {
+function Stat({ icon: Icon, label, value, note, alert }) {
+  const ref = useRef(null)
+  const hover = (on) => {
+    const el = ref.current
+    if (!el || reducedMotion()) return
+    gsap.to(el.querySelector('svg'), { rotate: on ? -12 : 0, scale: on ? 1.25 : 1, duration: 0.45, ease: 'back.out(2.2)', overwrite: 'auto' })
+    gsap.to(el, { y: on ? -4 : 0, duration: 0.3, ease: 'power2.out', overwrite: 'auto' })
+  }
+  useEffect(() => {
+    const el = ref.current
+    if (!alert || !Number(value) || !el || reducedMotion()) return undefined
+    const svg = el.querySelector('svg')
+    const tl = gsap.timeline({ repeat: -1, repeatDelay: 4, delay: 1.5 })
+    tl.to(svg, { rotate: -16, duration: 0.08 }).to(svg, { rotate: 16, duration: 0.12 }).to(svg, { rotate: -12, duration: 0.1 }).to(svg, { rotate: 8, duration: 0.1 }).to(svg, { rotate: 0, duration: 0.15 })
+    return () => {
+      tl.kill()
+      gsap.set(svg, { clearProps: 'transform' })
+    }
+  }, [alert, value])
   return (
-    <div className="card stat rise" style={{ '--i': i }}>
+    <div className="card stat" ref={ref} onMouseEnter={() => hover(true)} onMouseLeave={() => hover(false)}>
       <Icon size={20} aria-hidden="true" />
       <div>
         <p className="stat-label">{label}</p>
@@ -34,8 +52,6 @@ function StatSkeleton() {
 }
 
 
-// ---------- Urgensi jadwal (SCHEDULE ABE) ----------
-// merah: telat / hari jadwal | kuning: <= 3 hari | hijau: <= 7 hari | biru: > 7 hari | abu: tanpa jadwal | selesai: qty WH penuh
 function urgencyOf(o, today) {
   if (o.qty > 0 ? o.wh_qty >= o.qty : true) return { rank: 6, tone: 'done', label: 'Selesai' }
   if (!o.sched) return { rank: 5, tone: 'none', label: 'Belum ada jadwal' }
@@ -67,7 +83,6 @@ function buildMonths(orders, today) {
   return list.sort((a, b) => a.u.rank - b.u.rank || (a.nearest || '9').localeCompare(b.nearest || '9') || b.month.localeCompare(a.month))
 }
 
-// Filter status daftar PO di Dashboard (sama dengan tombol status di Data PO)
 const STATUS_FILTERS = [
   { id: '', label: 'Semua' },
   { id: 'close', label: 'Close' },
@@ -97,8 +112,9 @@ function MonthDetail({ m, filter }) {
     }
     return [...g.values()].sort((a, b) => a.items[0].u.rank - b.items[0].u.rank || a.buyer.localeCompare(b.buyer))
   }, [shownItems])
+  const listRef = useStagger('.mdet-head, .mdet-list li', [filter, m.month], { limit: 18, y: 10, stagger: 0.03, duration: 0.4 })
   return (
-    <div className="mdet">
+    <div className="mdet" ref={listRef}>
         <p className="muted tnum">
           {num(m.items.length)} PO · diterima {num(m.wh)} / {num(m.qty)} ({pct(m.wh, m.qty)}%) · {num(m.open)} belum penuh
           {m.revOpen > 0 && <> · revisi belum kembali ke WH {num(m.revOpen)}</>}
@@ -177,7 +193,7 @@ export default function Dashboard() {
 
   const monthRows = useMemo(() => buildMonths(orders, todayISO()), [orders])
   const cur = monthRows.find((m) => m.month === month)
-  const [pf, setPf] = useState('') // filter status daftar PO di kartu Progres
+  const [pf, setPf] = useState('')
   const pfCounts = useMemo(() => {
     const today = todayISO()
     const c = {}
@@ -185,8 +201,9 @@ export default function Dashboard() {
     return c
   }, [cur])
   const statsRef = useStagger('.stat', [loading, month], { y: 16, stagger: 0.07, duration: 0.5 })
+  const cardsRef = useStagger('.rc', [loading, month], { y: 26, stagger: 0.12, duration: 0.6, delay: 0.3 })
+  const recentRef = useStagger('li', [loading, month, s.recent.map((r) => r.id).join()], { y: 12, stagger: 0.06, duration: 0.45 })
 
-  // Geser ke samping (tanpa scrollbar): slide 0 = Progres PO, slide 1 = Return Revisi
   const railRef = useRef(null)
   const slideRefs = useRef([])
   const [slide, setSlide] = useState(0)
@@ -196,8 +213,27 @@ export default function Dashboard() {
   )
   const goSlide = useCallback((i) => {
     const el = railRef.current
-    if (el) el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' })
+    if (!el) return
+    const left = i * el.clientWidth
+    if (reducedMotion()) {
+      el.scrollLeft = left
+      return
+    }
+    el.style.scrollSnapType = 'none'
+    gsap.to(el, { scrollLeft: left, duration: 0.75, ease: 'power3.inOut', overwrite: 'auto', onComplete: () => (el.style.scrollSnapType = '') })
   }, [])
+  const stopRail = useCallback(() => {
+    const el = railRef.current
+    if (!el) return
+    gsap.killTweensOf(el)
+    el.style.scrollSnapType = ''
+  }, [])
+  useEffect(() => {
+    const els = slideRefs.current[slide]?.querySelectorAll('.rc')
+    if (!els?.length || reducedMotion()) return undefined
+    const tw = gsap.fromTo(els, { autoAlpha: 0.35, y: 18 }, { autoAlpha: 1, y: 0, duration: 0.55, ease: 'power3.out', clearProps: 'opacity,visibility,transform' })
+    return () => tw.kill()
+  }, [slide])
   const onRailScroll = useCallback(() => {
     const el = railRef.current
     if (el) setSlide(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)))
@@ -244,16 +280,16 @@ export default function Dashboard() {
           Array.from({ length: 5 }, (_, i) => <StatSkeleton key={i} />)
         ) : (
           <>
-            <Stat i={0} icon={Boxes} label="Total PO" value={t.orders} note={`${num(t.empty)} belum diisi`} />
-            <Stat i={1} icon={Sigma} label="Total QTY" value={t.qty} />
-            <Stat i={2} icon={PackageCheck} label="Diterima WH" value={t.wh} note={`${pct(t.wh, t.qty)}% dari QTY`} />
-            <Stat i={3} icon={CheckCircle2} label="PO close" value={`${num(t.closed)} / ${num(t.orders)}`} note={`${num(t.partial)} sebagian`} />
-            <Stat i={4} icon={AlarmClock} label="PO telat" value={t.late} note="lewat SCHEDULE ABE, belum penuh" />
+            <Stat icon={Boxes} label="Total PO" value={t.orders} note={`${num(t.empty)} belum diisi`} />
+            <Stat icon={Sigma} label="Total QTY" value={t.qty} />
+            <Stat icon={PackageCheck} label="Diterima WH" value={t.wh} note={`${pct(t.wh, t.qty)}% dari QTY`} />
+            <Stat icon={CheckCircle2} label="PO close" value={`${num(t.closed)} / ${num(t.orders)}`} note={`${num(t.partial)} sebagian`} />
+            <Stat icon={AlarmClock} label="PO telat" alert value={t.late} note="lewat SCHEDULE ABE, belum penuh" />
           </>
         )}
       </section>
 
-      <section className="rail-wrap" aria-label="Progres PO dan Return Revisi">
+      <section className="rail-wrap" aria-label="Progres PO dan Return Revisi" ref={cardsRef}>
         <div className="rail-tabs" role="tablist">
           <button type="button" role="tab" aria-selected={slide === 0} className={`rail-tab ${slide === 0 ? 'on' : ''}`} onClick={() => goSlide(0)}>
             Progres PO
@@ -264,17 +300,17 @@ export default function Dashboard() {
           </button>
           <span className="rail-hint muted">Pilih tab untuk berpindah</span>
         </div>
-        <div className="dash-rail" ref={railRef} onScroll={onRailScroll}>
+        <div className="dash-rail" ref={railRef} onScroll={onRailScroll} onPointerDown={stopRail} onWheel={stopRail}>
           <div className="dash-slide" ref={(el) => (slideRefs.current[0] = el)}>
       <section className="split">
-        <div className="card rise" style={{ '--i': 4 }}>
+        <div className="card rc">
           <div className="pf-head">
             <h2>Progres {monthLabel(month)}</h2>
             <div className="pf-chips" role="group" aria-label="Filter status PO">
               {STATUS_FILTERS.map((f) => (
                 <button key={f.id} type="button" className={`chip ${pf === f.id ? 'on' : ''}`} onClick={() => setPf(f.id)} aria-pressed={pf === f.id} disabled={loading}>
                   {f.label}
-                  {!loading && cur && <span className="pf-count tnum">{pfCounts[f.id]}</span>}
+                  {!loading && cur && <Flash value={pfCounts[f.id]} className="pf-count tnum">{pfCounts[f.id]}</Flash>}
                 </button>
               ))}
             </div>
@@ -299,7 +335,7 @@ export default function Dashboard() {
           )}
         </div>
 
-        <div className="card rise" style={{ '--i': 5 }}>
+        <div className="card rc">
           <div className="card-head">
             <h2>Input WH terbaru</h2>
             {role.wh && (
@@ -313,7 +349,7 @@ export default function Dashboard() {
               {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} h={40} />)}
             </div>
           ) : recent.length ? (
-            <ul className="recent">
+            <ul className="recent" ref={recentRef}>
               {recent.map((r) => (
                 <li key={r.id}>
                   <div>
@@ -339,7 +375,7 @@ export default function Dashboard() {
       </section>
           </div>
           <div className="dash-slide" ref={(el) => (slideRefs.current[1] = el)}>
-      <section className="card rise" style={{ '--i': 6 }} aria-label="Monitoring Return Revisi">
+      <section className="card rc" aria-label="Monitoring Return Revisi">
         <InfoKacaPanel />
       </section>
           </div>
