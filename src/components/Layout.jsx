@@ -4,6 +4,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { ChevronDown, LogOut, Menu, X } from 'lucide-react'
 import { useApp } from './AppContext.jsx'
 import ThemeToggle from './ThemeToggle.jsx'
+import DanzMark from './DanzMark.jsx'
 import { GROUPS } from '../projects.js'
 import { prefetchIdle, prefetchPath } from '../lib/pages.js'
 
@@ -115,6 +116,7 @@ export default function Layout({ onLogout }) {
             )}
           </span>
           <ThemeToggle />
+          <DanzMark />
         </header>
         <main className="main" ref={mainRef}>
           {error && (

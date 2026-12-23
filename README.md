@@ -318,3 +318,6 @@ Tema Terang kini berbeda dari Default: latar putih kebiruan, sudut lebih membula
 
 ## Toggle tema bisa digeser
 Bulatan oranye pada toggle tema bisa diseret (GSAP Draggable) ke Default, Terang, atau Gelap, atau tombol di bawahnya diklik. Saat diseret, ikon di dalam bulatan berganti mengikuti opsi yang dilewati, dan tema baru diterapkan setelah dilepas dengan efek lingkaran dari posisi bulatan. Tombol panah kiri dan kanan di keyboard juga mengganti tema.
+
+## Watermark Danz Tech
+Lencana di sebelah kanan toggle tema (`src/components/DanzMark.jsx`) yang membuka https://danztech.vercel.app/portofolio di tab baru. Gambar diambil dari `files.catbox.moe`, sehingga domain itu didaftarkan di `img-src` pada header CSP di `vercel.json`. Jika gambar gagal dimuat, tampil huruf "D". Animasi GSAP: lencana masuk dengan fade dan geser, cincin emas berputar (makin cepat saat disorot), kilau cahaya menyapu secara berkala, nama berkilau emas, foto berdenyut bercahaya, tiga bintang berkedip bergantian, dan teks "Portfolio" dan "Crafted by Danz" bergantian dengan fade. Di layar kecil hanya foto dan cincin yang tampil. Untuk mengganti gambar atau tautan, ubah konstanta `LOGO` dan `LINK` di file itu.
