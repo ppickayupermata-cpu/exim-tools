@@ -1072,10 +1072,10 @@ html.lenis, html.lenis body { height: auto; }
 .btn:active:not(:disabled), .btn:not(:disabled):active { transform: none; }
 
 .theme-toggle { position: relative; display: inline-flex; margin-left: auto; padding: 3px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); flex: none; }
-.tt-thumb { position: absolute; top: 3px; left: 0; width: 36px; height: 36px; border-radius: 50%; background: var(--primary); box-shadow: 0 2px 8px rgba(255, 153, 0, 0.45); pointer-events: none; }
+.tt-thumb { position: absolute; top: 3px; left: 0; z-index: 2; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--primary); color: var(--on-primary); box-shadow: 0 2px 8px rgba(255, 153, 0, 0.45); touch-action: none; user-select: none; }
 .tt-opt { position: relative; z-index: 1; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); transition: color 0.3s ease; }
-.tt-opt.on { color: var(--on-primary); }
-.tt-opt:not(.on):hover { color: var(--text); }
+.tt-opt.under svg { opacity: 0; }
+.tt-opt:hover { color: var(--text); }
 .tt-opt svg { display: block; }
 
 .theme-fade, .theme-fade *, .theme-fade *::before, .theme-fade *::after { transition: background-color 0.45s ease, color 0.45s ease, border-color 0.45s ease, fill 0.45s ease, stroke 0.45s ease !important; }

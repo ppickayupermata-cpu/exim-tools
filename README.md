@@ -312,3 +312,9 @@ Tema Terang kini berbeda dari Default: latar putih kebiruan, sudut lebih membula
 - Kartu Progres, Input WH terbaru, dan Return Revisi masuk berurutan dengan geser naik. Daftar PO per buyer dan daftar Input WH terbaru ikut berurutan saat bulan atau filter status berganti. Angka pada chip filter berkedip saat nilainya berubah.
 - Perpindahan tab Progres PO dan Return Revisi digeser dengan GSAP (bukan scroll bawaan browser), lalu kartu pada slide tujuan muncul halus. Geseran terhenti jika pengguna menyentuh atau menggulir saat animasi berjalan.
 - Semua animasi dilewati jika "kurangi gerakan" aktif.
+
+### src/components/ThemeToggle.jsx
+- eslint-disable-next-line react-hooks/exhaustive-deps
+
+## Toggle tema bisa digeser
+Bulatan oranye pada toggle tema bisa diseret (GSAP Draggable) ke Default, Terang, atau Gelap, atau tombol di bawahnya diklik. Saat diseret, ikon di dalam bulatan berganti mengikuti opsi yang dilewati, dan tema baru diterapkan setelah dilepas dengan efek lingkaran dari posisi bulatan. Tombol panah kiri dan kanan di keyboard juga mengganti tema.
